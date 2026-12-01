@@ -206,7 +206,7 @@ export default function ProductosPage() {
             className="flex items-center gap-3 text-xl font-extrabold text-[#F4EBE1] hover:opacity-90 transition"
           >
             <Coffee className="w-6 h-6 text-[#D2B48C]" />
-            <span>Cafeteria Otzo</span>
+            <span>Ticket OTZO</span>
           </Link>
           <div className="flex items-center gap-4 text-sm font-semibold text-[#D1D5DB]">
             <UserMenu />

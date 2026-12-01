@@ -7,9 +7,9 @@ import type { ReactNode } from 'react';
 
 export function TicketLogo() {
   return (
-    <Link href="/inicio" className="ticket-logo" aria-label="Ticket Otso, inicio">
+    <Link href="/inicio" className="ticket-logo" aria-label="Ticket OTZO, inicio">
       <Ticket size={16} strokeWidth={2.6} />
-      <span>TICKET OTSO</span>
+      <span>TICKET OTZO</span>
     </Link>
   );
 }

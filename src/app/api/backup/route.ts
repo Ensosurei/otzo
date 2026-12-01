@@ -7,7 +7,7 @@ export async function GET() {
     const host = process.env.TIDB_HOST;
     const user = process.env.TIDB_USER;
     const password = process.env.TIDB_PASSWORD;
-    const database = process.env.TIDB_DATABASE || 'otzo_db';
+    const database = process.env.TIDB_DATABASE || 'ticket_otzo';
     const port = Number(process.env.TIDB_PORT) || 4000;
 
     // 1. Verificación previa de variables para evitar crash en Vercel
@@ -31,8 +31,8 @@ export async function GET() {
       }
     });
 
-    const tablas = ['usuarios', 'productos', 'respaldos_log'];
-    let sqlDump = `-- Respaldo TiDB Cloud (Cafeteria Otzo) - ${new Date().toISOString()}\n\n`;
+    const tablas = ['ticket_seats', 'ticket_orders', 'ticket_order_items', 'ticket_payment_attempts'];
+    let sqlDump = `-- Respaldo TiDB Cloud (Ticket OTZO) - ${new Date().toISOString()}\n\n`;
 
     for (const tabla of tablas) {
       try {

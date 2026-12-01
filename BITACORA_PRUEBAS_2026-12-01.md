@@ -1,4 +1,4 @@
-# Bitácora de pruebas y adaptación — Ticket Otso
+# Bitácora de pruebas y adaptación — Ticket OTZO
 
 **Fecha:** 1 de diciembre de 2026
 **Proyecto:** `/home/robles/otzo`
@@ -8,7 +8,7 @@
 
 ## Resumen de cambios y adaptación
 
-Se agregaron las pantallas faltantes del flujo Ticket Otso tomando como referencia el diseño de Figma: acceso, selección de tipo de usuario, eventos, detalle del evento, fila virtual, checkout, boletos, perfil, registro, recuperación y vistas administrativas. Se añadieron componentes compartidos, datos de eventos de demostración y filtros de categoría/búsqueda.
+Se agregaron las pantallas faltantes del flujo Ticket OTZO tomando como referencia el diseño de Figma: acceso, selección de tipo de usuario, eventos, detalle del evento, fila virtual, checkout, boletos, perfil, registro, recuperación y vistas administrativas. Se añadieron componentes compartidos, datos de eventos de demostración y filtros de categoría/búsqueda.
 
 Se conservó la integración existente con TiDB y las rutas/API que ya usaba el proyecto. El login sigue dependiendo de la configuración TiDB; la lista de eventos y los flujos de registro, recuperación y reserva presentan estados de demostración cuando no hay servicios conectados. Se aplicó el control de acceso existente para limitar las rutas administrativas. El checkout informa que no cuenta con pasarela: no se procesó pago ni se enviaron datos bancarios.
 

@@ -9,8 +9,8 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: 'Ticket Otso',
-  description: 'Encuentra eventos y administra tus entradas con Ticket Otso.',
+  title: 'Ticket OTZO',
+  description: 'Encuentra eventos y administra tus entradas con Ticket OTZO.',
 };
 
 export default function RootLayout({

@@ -82,7 +82,7 @@ export default function InicioPage() {
       </section>
 
       <section className="mt-10 rounded-2xl bg-[#75439a] px-6 py-7 text-white sm:flex sm:items-center sm:justify-between">
-        <div><p className="text-sm font-bold">¿Organizas un evento?</p><p className="mt-1 text-xs text-white/75">Consulta el panel de administración de Ticket Otso.</p></div>
+        <div><p className="text-sm font-bold">¿Organizas un evento?</p><p className="mt-1 text-xs text-white/75">Consulta el panel de administración de Ticket OTZO.</p></div>
         <Link href="/admin/monitoreo" className="mt-4 inline-flex rounded-lg border border-white/30 px-4 py-2 text-xs font-bold hover:bg-white/10 sm:mt-0">Panel de administración</Link>
       </section>
     </TicketFrame>
