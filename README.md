@@ -1,21 +1,24 @@
-# ☕ Cafeteria Otzo
+# 🎟️ Ticket Otso
 
 ![Estado](https://img.shields.io/badge/Estado-En_Desarrollo-orange?style=for-the-badge)
 ![Next.js](https://img.shields.io/badge/Next.js-16_Turbopack-black?style=for-the-badge&logo=nextdotjs)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-38B2AC?style=for-the-badge&logo=tailwind-css)
 
-Interfaz administrativa para la gestión de la **Cafetería Otzo**. El proyecto se encuentra actualmente en fase de desarrollo, priorizando la estructura visual de los módulos CRUD, la integración con TiDB Cloud y la experiencia de usuario.
+Interfaz de Ticket Otso basada en el tablero de Figma. Incluye acceso, exploración de eventos, detalle, fila virtual, checkout de demostración, perfil y paneles de operación. Las pantallas anteriores de administración de cafetería siguen disponibles en `/dashboard`, `/usuarios`, `/productos` y `/respaldos`.
+
+La conexión existente con TiDB Cloud y su proxy `/api/tidb` se conservan. El backend actual no incluye rutas de eventos, órdenes de boletos ni pagos; por eso esas vistas presentan datos de demostración y no procesan pagos.
 
 ---
 
 ## 📌 Estado del Proyecto & Módulos
 
-Actualmente estamos construyendo los módulos principales del sistema bajo la misma identidad visual:
+Pantallas incluidas:
 
-- [x] **Gestión de Usuarios:** CRUD completo (creación en modal, edición, eliminación), búsqueda en tiempo real (por nombre, `@username` o correo) y filtrado por roles.
-- [x] **Catálogo de Productos:** En maquetación e integración.
-- [x] **Respaldos y Sistema:** Pendiente de desarrollo.
-- [ ] **Login**
+- [x] **Acceso:** Inicio de sesión, registro y recuperación visual.
+- [x] **Eventos:** Búsqueda, categorías, ciudades y fechas.
+- [x] **Compra:** Detalle del evento, zonas, fila virtual y resumen de compra.
+- [x] **Cuenta:** Perfil y entradas.
+- [x] **Operación:** Monitoreo, gestión de eventos, órdenes y respaldos.
 
 ---
 
@@ -43,8 +46,10 @@ Accede a `http://localhost:3000`.
 
 ---
 
-## 🎨 Especificaciones de Diseño
+## 🎨 Adaptación visual
 
-* **Paleta de Colores:** Fondo Crema (`#F8F6F0`), Encabezado Oscuro (`#2B211B`), Acentuación Café (`#6F4E37`).
+* **Paleta:** morado Ticket Otso (`#75439A`), tinta azul grisácea (`#243142`), fondos claros y superficies blancas.
 * **Tipografía:** *Plus Jakarta Sans*.
-* **Iconografía:** Lucide React (`Coffee`, `UserPlus`, `Pencil`, etc.).
+* **Iconografía:** Lucide React.
+
+Las conexiones previas de TiDB se conservaron. Los datos de eventos, la reserva, el registro y la recuperación son de demostración hasta conectar sus servicios; el checkout no procesa pagos. El detalle de pruebas, cambios y pendientes está en [`BITACORA_PRUEBAS_2026-12-01.md`](BITACORA_PRUEBAS_2026-12-01.md), con capturas en [`output/pdf/BITACORA_PRUEBAS_TICKET_OTSO_2026-12-01.pdf`](output/pdf/BITACORA_PRUEBAS_TICKET_OTSO_2026-12-01.pdf).

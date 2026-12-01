@@ -9,8 +9,8 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: 'Cafeteria Otzo',
-  description: 'Sistema de administración de Cafeteria Otzo',
+  title: 'Ticket Otso',
+  description: 'Encuentra eventos y administra tus entradas con Ticket Otso.',
 };
 
 export default function RootLayout({
