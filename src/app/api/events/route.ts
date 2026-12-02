@@ -25,6 +25,7 @@ interface InventoryRow extends RowDataPacket {
   zone_name: string;
   price: string;
   available: number | string;
+  capacity: number | string;
 }
 
 export async function GET() {
@@ -51,7 +52,7 @@ export async function GET() {
       });
       try {
         [inventory] = await connection.query<InventoryRow[]>(
-          'SELECT event_id, zone_name, MIN(price_amount) AS price, SUM(status = ?) AS available FROM ticket_seats WHERE event_id IN (?) GROUP BY event_id, zone_name',
+          'SELECT event_id, zone_name, MIN(price_amount) AS price, SUM(status = ?) AS available, COUNT(*) AS capacity FROM ticket_seats WHERE event_id IN (?) GROUP BY event_id, zone_name',
           ['AVAILABLE', events.map(event => event._id)],
         );
       } finally {
@@ -76,7 +77,9 @@ export async function GET() {
         city: venue?.address?.city || '',
         description: event.description || '',
         image: event.images?.[0]?.url || sampleEvents[0].image,
-        prices: zones.map(row => ({ zone: row.zone_name, amount: Number(row.price) })),
+        prices: zones.map(row => ({
+          zone: row.zone_name, amount: Number(row.price), available: Number(row.available), capacity: Number(row.capacity),
+        })),
         available: zones.reduce((sum, row) => sum + Number(row.available), 0),
       };
     });

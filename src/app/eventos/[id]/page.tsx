@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, CalendarDays, Check, Info, MapPin, Ticket } from 'lucide-react';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
+import { StadiumMap } from '@/components/ticketotzo/StadiumMap';
 import { getEvent, money, TicketEvent } from '@/lib/ticket-data';
 
 export default function EventDetailPage() {
@@ -51,10 +52,12 @@ export default function EventDetailPage() {
           {event.prices.map((item) => <button key={item.zone} onClick={() => setZone(item.zone)} className={`flex items-center justify-between rounded-lg border px-3 py-3 text-left text-xs ${zone === item.zone ? 'border-[#75439a] bg-[#f7f1fb]' : 'border-slate-200'}`}><span className="flex items-center gap-2">{zone === item.zone ? <Check size={14} className="text-[#75439a]" /> : <span className="h-3.5 w-3.5 rounded-full border border-slate-300" />}{item.zone}</span><strong>{money(item.amount)}</strong></button>)}
         </div>
         <div className="mt-4 rounded-xl bg-slate-50 p-4">
-          <div className="seat-map" aria-label="Mapa ilustrativo de asientos"><div className="seat-stage">ESCENARIO</div><div className="seat-tier tier-one">GENERAL A</div><div className="seat-tier tier-two">GENERAL B</div><div className="seat-tier tier-three">GRADA PREFERENTE</div><div className="seat-tier tier-four">GRADA GENERAL</div></div>
+          <StadiumMap selected={selected?.zone} />
         </div>
         <div className="mt-4 flex items-start gap-2 text-[11px] leading-relaxed text-slate-500"><Info size={15} className="mt-0.5 shrink-0 text-[#75439a]" />Mapa ilustrativo. Los asientos se asignan según disponibilidad.</div>
-        <button className="ticket-button mt-4 w-full" onClick={() => router.push(`/fila?evento=${event.id}&zona=${encodeURIComponent(selected.zone)}&precio=${selected.amount}`)}>Comprar boletos <Ticket size={15} /></button>
+        <button className="ticket-button mt-4 w-full" disabled={!selected || event.available < 1} onClick={() => {
+          if (selected) router.push(`/fila?${new URLSearchParams({ evento: event.id, zona: selected.zone })}`);
+        }}>Entrar a la fila <Ticket size={15} /></button>
       </section>
     </div>
   </TicketFrame>;

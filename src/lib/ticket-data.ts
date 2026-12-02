@@ -1,5 +1,19 @@
 export type EventCategory = 'Música' | 'Teatro' | 'Cultura';
 
+export interface EventSeat {
+  id: string;
+  label: string;
+  amount: number;
+  available: boolean;
+}
+
+export async function readSeats(event: string, zone: string, signal?: AbortSignal): Promise<EventSeat[]> {
+  const params = new URLSearchParams({ evento: event, zona: zone });
+  const response = await fetch(`/api/events/seats?${params}`, { cache: 'no-store', signal });
+  if (!response.ok) throw new Error('Inventario no disponible.');
+  return response.json();
+}
+
 export interface TicketEvent {
   id: string;
   title: string;
@@ -10,7 +24,7 @@ export interface TicketEvent {
   city: string;
   description: string;
   image: string;
-  prices: { zone: string; amount: number }[];
+  prices: { zone: string; amount: number; available?: number; capacity?: number }[];
   available: number;
 }
 
@@ -66,14 +80,25 @@ export const sampleEvents: TicketEvent[] = [
   },
 ];
 
-export async function getEvents(): Promise<TicketEvent[]> {
-  let events = sampleEvents;
+let catalogSnapshot: { events: TicketEvent[]; expiresAt: number } | undefined;
+
+async function loadCatalog(): Promise<TicketEvent[]> {
+  if (catalogSnapshot && catalogSnapshot.expiresAt > Date.now()) return catalogSnapshot.events;
   try {
     const response = await fetch('/api/events', { cache: 'no-store' });
-    if (response.ok) events = await response.json() as TicketEvent[];
+    if (response.ok) {
+      const events = await response.json() as TicketEvent[];
+      catalogSnapshot = { events, expiresAt: Date.now() + 60_000 };
+      return events;
+    }
   } catch {
     // Use the example catalog when the live catalog is unavailable.
   }
+  return sampleEvents;
+}
+
+export async function getEvents(): Promise<TicketEvent[]> {
+  let events = await loadCatalog();
   if (typeof window !== 'undefined') {
     const edits = JSON.parse(localStorage.getItem('ticket_otso_event_edits') || '{}') as Record<string, Partial<TicketEvent>>;
     events = events.map((event) => ({ ...event, ...edits[event.id] }));

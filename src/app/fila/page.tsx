@@ -2,29 +2,65 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { TicketLogo } from '@/components/ticketotzo/TicketHeader';
-import { sampleEvents } from '@/lib/ticket-data';
+import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
+import { StadiumMap } from '@/components/ticketotzo/StadiumMap';
+import { getEvents, type TicketEvent } from '@/lib/ticket-data';
+
+const queueSize = 10;
+const advanceMs = 2000;
 
 export default function FilaPage() {
-  const [ahead, setAhead] = useState(1);
-  const [checkoutUrl, setCheckoutUrl] = useState(`/checkout?evento=${sampleEvents[0].id}&zona=General%20A&precio=2400`);
+  const [ahead, setAhead] = useState(queueSize);
+  const [event, setEvent] = useState<TicketEvent | null>(null);
+  const [zone, setZone] = useState('');
+  const [loading, setLoading] = useState(true);
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const eventId = params.get('evento') || sampleEvents[0].id;
-    const zone = params.get('zona') || 'General A';
-    const price = params.get('precio') || '2400';
-    setCheckoutUrl(`/checkout?evento=${eventId}&zona=${encodeURIComponent(zone)}&precio=${price}`);
-    const timer = window.setInterval(() => setAhead((value) => Math.max(0, value - 1)), 6000);
-    return () => window.clearInterval(timer);
+    const eventId = params.get('evento');
+    const requestedZone = params.get('zona');
+    let active = true;
+    getEvents().then(events => {
+      if (!active) return;
+      const match = events.find(item => item.id === eventId);
+      setEvent(match ?? null);
+      setZone(match?.prices.find(item => item.zone === requestedZone)?.zone ?? match?.prices[0]?.zone ?? '');
+    }).finally(() => { if (active) setLoading(false); });
+
+    const key = `otzo-queue:${eventId}:${requestedZone}`;
+    const saved = Number(sessionStorage.getItem(key));
+    const now = Date.now();
+    const start = saved > 0 && now - saved < 10 * 60_000 ? saved : now;
+    sessionStorage.setItem(key, String(start));
+    const update = () => setAhead(Math.max(0, queueSize - Math.floor((Date.now() - start) / advanceMs)));
+    update();
+    const timer = window.setInterval(update, 500);
+    return () => { active = false; window.clearInterval(timer); };
   }, []);
-  return <main className="queue-page">
-    <div className="queue-shell"><TicketLogo />
-      <div className="queue-content"><span className="queue-pill">SALA DE ESPERA</span><h1>Bienvenido a la fila virtual.</h1><p className="queue-lede">En un momento será tu turno, ten paciencia.</p>
-        <article className="queue-event"><img src={sampleEvents[0].image} alt=""/><div><span className="ticket-eyebrow">13 FEB · ESTADIO GNP SEGUROS</span><h2>{sampleEvents[0].title}</h2><p>Delante de ti hay</p><strong>{ahead}</strong><p>{ahead === 1 ? 'usuario' : 'usuarios'}</p></div></article>
-        <div className="queue-progress"><span style={{ width: `${ahead ? 66 : 100}%` }} /></div>
-        <p className="queue-note">No cierres esta ventana. La fila de ejemplo avanza automáticamente.</p>
-        {ahead === 0 && <Link className="ticket-button mt-5" href={checkoutUrl}>Continuar a la compra</Link>}
-      </div>
+
+  const progress = (queueSize - ahead) * 10;
+  return <TicketFrame>
+    <h1 className="ticket-title">Fila virtual</h1>
+    <p className="ticket-subtitle mb-6">{event?.title ?? (loading ? 'Cargando evento…' : 'Evento no disponible')}</p>
+    <div className="admin-grid">
+      <section className="ticket-card self-start p-6">
+        <p className="text-sm text-slate-600">Simulación de la fila</p>
+        <p className="my-4 text-3xl font-extrabold tabular-nums" aria-live="polite">{ahead ? `${ahead} ${ahead === 1 ? 'persona' : 'personas'} delante` : 'Es tu turno'}</p>
+        <label className="block text-sm font-semibold" htmlFor="queue-progress">Avance de la fila · {progress}%</label>
+        <progress className="mt-2 h-3 w-full accent-[#75439a]" id="queue-progress" value={progress} max={100} />
+        {ahead === 0 && event && zone && event.available > 0 && <Link className="ticket-button mt-5" href={`/asientos?${new URLSearchParams({ evento: event.id, zona: zone })}`}>Elegir asientos</Link>}
+        <Link href="/inicio" className="mt-5 block text-sm font-semibold text-[#75439a]">Volver al catálogo</Link>
+      </section>
+      <section className="ticket-card p-6">
+        <h2 className="font-extrabold">Disponibilidad por zona</h2>
+        <StadiumMap selected={zone || undefined} />
+        <ul className="mt-4 space-y-2 text-sm">
+          {event?.prices.map(item => <li className="flex justify-between border-t border-slate-100 pt-2" key={item.zone}>
+            <span>{item.zone}</span>
+            <strong>{item.capacity ? `${Math.round(100 * (item.available ?? 0) / item.capacity)}% libre` : 'Sin dato de ocupación'}</strong>
+          </li>)}
+        </ul>
+      </section>
     </div>
-  </main>;
+  </TicketFrame>;
 }
