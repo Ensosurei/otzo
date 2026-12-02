@@ -8,6 +8,7 @@ import { ZonePicker } from '@/components/ticketotzo/ZonePicker';
 import type { AdminEvent } from '@/lib/admin-event';
 import { fallbackEventImage, invalidateCatalog, preferredZone } from '@/lib/ticket-data';
 import { usePermisos } from '@/lib/permisos';
+import { parseCoverLink } from '@/lib/cover-link';
 
 const tabs = ['Eventos', 'Recintos', 'Tarifas'] as const;
 type Tab = typeof tabs[number];
@@ -26,6 +27,25 @@ function eventDraft(event: AdminEvent) {
   return { ...event, startsAt: localTime(event.startsAt) };
 }
 
+function loadsAsImage(url: string) {
+  return new Promise<void>((resolve, reject) => {
+    const image = new window.Image();
+    const message = 'La imagen no cargó. Prueba con un enlace directo a la imagen.';
+    const timer = window.setTimeout(() => finish(false), 8000);
+    function finish(loaded: boolean) {
+      window.clearTimeout(timer);
+      image.onload = null;
+      image.onerror = null;
+      if (loaded) resolve();
+      else reject(new Error(message));
+    }
+    image.referrerPolicy = 'no-referrer';
+    image.onload = () => finish(image.naturalWidth > 0);
+    image.onerror = () => finish(false);
+    image.src = url;
+  });
+}
+
 export default function AdminEvents() {
   const { cargado, rol, esAdmin } = usePermisos();
   const allowed = esAdmin || rol === 'Auditor';
@@ -37,6 +57,13 @@ export default function AdminEvents() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const [priceZone, setPriceZone] = useState('');
+  const [checkingCover, setCheckingCover] = useState(false);
+  const [verifiedCover, setVerifiedCover] = useState<{ input: string; url: string } | null>(null);
+  const [brokenCover, setBrokenCover] = useState('');
+  const [coverMessage, setCoverMessage] = useState('');
+  const savedImage = events.find(event => event.id === draft.id)?.image ?? '';
+  const savedLink = savedImage ? parseCoverLink(savedImage) : null;
+  const currentCover = verifiedCover?.input === draft.image ? verifiedCover.url : savedLink?.kind === 'image' ? savedLink.url : '';
   const selectedPrice = draft.prices?.find(item => item.zone === preferredZone(draft.prices ?? [], priceZone));
 
   const refresh = useCallback(async (selectId?: string) => {
@@ -71,6 +98,7 @@ export default function AdminEvents() {
     setTab('Eventos');
     setPriceZone('');
     setNotice('');
+    setCoverMessage('');
     document.getElementById('event-editor')?.scrollIntoView({ block: 'start' });
   }
 
@@ -96,13 +124,51 @@ export default function AdminEvents() {
     }
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function checkCover(input: string): Promise<string> {
+    if (verifiedCover?.input === input) return verifiedCover.url;
+    setCheckingCover(true);
+    setCoverMessage('');
+    try {
+      const link = parseCoverLink(input.trim());
+      if (!link) throw new Error('Pega una URL HTTPS directa de imagen o un enlace de álbum de Deezer.');
+      let url: string;
+      if (link.kind === 'album') {
+        const response = await fetch('/api/admin/events', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'cover', image: input }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'No pudimos obtener la portada.');
+        url = result.url;
+      } else {
+        url = link.url;
+      }
+      await loadsAsImage(url);
+      setBrokenCover('');
+      setVerifiedCover({ input, url });
+      return url;
+    } finally {
+      setCheckingCover(false);
+    }
+  }
+
+  function showCoverError(error: unknown) {
+    setCoverMessage(error instanceof Error ? error.message : 'No pudimos cargar la imagen.');
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft.title.trim() || !draft.artist.trim() || !draft.venue.trim() || !draft.city.trim() || !draft.startsAt) {
       setNotice('Completa el nombre, artista, recinto, ciudad y fecha antes de guardar.');
       return;
     }
-    void save({ ...draft, startsAt: new Date(draft.startsAt).toISOString(), action: 'event' });
+    try {
+      const input = draft.image.trim();
+      const image = input && (input !== savedImage || savedLink?.kind === 'album') ? await checkCover(draft.image) : input;
+      await save({ ...draft, image, startsAt: new Date(draft.startsAt).toISOString(), action: 'event' });
+    } catch (error) {
+      showCoverError(error);
+    }
   }
 
   return <TicketFrame admin>
@@ -120,7 +186,7 @@ export default function AdminEvents() {
                 <h3 className="font-extrabold">{event.title}</h3>
                 <p className="text-sm text-slate-600">{event.artist}</p>
                 <p className="mb-4 mt-2 text-xs text-slate-500">{event.venue} · {event.city}</p>
-                <button className="ticket-button secondary mt-auto self-start" type="button" disabled={saving}
+                <button className="ticket-button secondary mt-auto self-start" type="button" disabled={saving || checkingCover}
                   aria-label={`${esAdmin ? 'Editar' : 'Ver'} ${event.title}`} onClick={() => edit(event)}>
                   {esAdmin ? 'Editar evento' : 'Ver detalles'}
                 </button>
@@ -133,7 +199,7 @@ export default function AdminEvents() {
           {tabs.map(item => <button key={item} type="button" className={`category-tab ${item === tab ? 'active' : ''}`}
             aria-pressed={item === tab} onClick={() => { setNotice(''); setTab(item); }}>{item}</button>)}
         </nav>
-        {esAdmin && <button className="ticket-button" type="button" disabled={loading || saving || loadFailed}
+        {esAdmin && <button className="ticket-button" type="button" disabled={loading || saving || checkingCover || loadFailed}
           onClick={() => edit(blankEvent)}><Plus size={16} /> Nuevo evento</button>}
       </div>
       {notice && <p className="mb-3 text-sm" role="status">{notice}</p>}
@@ -142,11 +208,12 @@ export default function AdminEvents() {
         : <div className="admin-grid">
           <section id="event-editor" className="ticket-card scroll-mt-5 p-5">
             <label><span className="ticket-label">Selecciona un evento</span>
-              <select className="ticket-select mb-5" value={draft.id} disabled={saving} onChange={event => {
+              <select className="ticket-select mb-5" value={draft.id} disabled={saving || checkingCover} onChange={event => {
                 const item = events.find(value => value.id === event.target.value);
                 setDraft(item ? eventDraft(item) : blankEvent);
                 setPriceZone('');
                 setNotice('');
+                setCoverMessage('');
               }}>
                 {!draft.id && <option value="">{esAdmin ? 'Nuevo evento' : 'Sin eventos'}</option>}
                 {events.map(event => <option value={event.id} key={event.id}>{event.title}</option>)}
@@ -170,7 +237,7 @@ export default function AdminEvents() {
                   </>}
               </div>
             ) : <form className="grid gap-4" onSubmit={submit}>
-              <fieldset className="grid gap-4" disabled={!esAdmin || saving}>
+              <fieldset className="grid gap-4" disabled={!esAdmin || saving || checkingCover}>
                 {tab === 'Eventos' ? <>
                   <label><span className="ticket-label">Nombre del evento</span><input className="ticket-input" value={draft.title} onChange={event => update('title', event.target.value)} maxLength={160} required /></label>
                   <label><span className="ticket-label">Artista</span><input className="ticket-input" value={draft.artist} onChange={event => update('artist', event.target.value)} maxLength={160} required /></label>
@@ -178,7 +245,15 @@ export default function AdminEvents() {
                     <option>Música</option><option>Teatro</option><option>Cultura</option>
                   </select></label>
                   <label><span className="ticket-label">Descripción</span><textarea className="ticket-input min-h-24" value={draft.description} onChange={event => update('description', event.target.value)} maxLength={3000} /></label>
-                  <label><span className="ticket-label">URL de la imagen</span><input type="url" className="ticket-input" value={draft.image} onChange={event => update('image', event.target.value)} maxLength={900} /></label>
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="min-w-48 flex-1"><span className="ticket-label">URL de la imagen</span><input type="url" className="ticket-input" value={draft.image} onChange={event => { update('image', event.target.value); setCoverMessage(''); }} maxLength={900} aria-describedby="cover-help" /></label>
+                    {esAdmin && <button type="button" className="ticket-button secondary" disabled={!draft.image.trim()}
+                      onClick={() => void checkCover(draft.image).then(() => setCoverMessage('Imagen lista para guardar.')).catch(showCoverError)}>
+                      Probar imagen
+                    </button>}
+                  </div>
+                  <p className="text-xs text-slate-500" id="cover-help">Pega un enlace directo a una imagen o a un álbum de Deezer.</p>
+                  {coverMessage && <p role="status" className="text-sm">{coverMessage}</p>}
                 </> : <div className="rounded-xl bg-slate-50 p-4">
                   <h2 className="font-extrabold">Plano del recinto</h2>
                   <StadiumMap prices={draft.prices ?? undefined} />
@@ -189,15 +264,16 @@ export default function AdminEvents() {
                 </div>
                 <label><span className="ticket-label">Fecha y hora local</span><input type="datetime-local" className="ticket-input" value={draft.startsAt} onChange={event => update('startsAt', event.target.value)} required /></label>
               </fieldset>
-              {esAdmin && <button type="submit" className="ticket-button" disabled={saving}>
-                <Save size={15} /> {saving ? 'Guardando…' : draft.id ? 'Guardar cambios' : 'Publicar evento'}
+              {esAdmin && <button type="submit" className="ticket-button" disabled={saving || checkingCover}>
+                <Save size={15} /> {checkingCover ? 'Comprobando imagen…' : saving ? 'Guardando…' : draft.id ? 'Guardar cambios' : 'Publicar evento'}
               </button>}
             </form>}
           </section>
           <aside className="ticket-card self-start p-5">
             <h2 className="font-extrabold">Imagen del evento</h2>
-            {draft.image ? <img src={draft.image} alt="Portada del evento" className="mt-3 h-40 w-full rounded-lg object-cover" />
-              : <p className="mt-3 text-sm text-slate-500">Sin portada</p>}
+            {draft.image && currentCover && brokenCover !== currentCover ? <img src={currentCover} alt="Portada del evento" referrerPolicy="no-referrer"
+              onError={() => setBrokenCover(currentCover)} className="mt-3 h-40 w-full rounded-lg object-cover" />
+              : <p className="mt-3 text-sm text-slate-500">{draft.image ? 'Comprueba el enlace para ver la portada.' : 'Sin portada'}</p>}
             <p className="mt-4 text-sm text-slate-600">{draft.prices === null ? 'Inventario no disponible' : `${draft.prices.reduce((total, item) => total + item.available, 0)} asientos disponibles`}</p>
           </aside>
         </div>}

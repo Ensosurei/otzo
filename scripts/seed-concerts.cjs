@@ -143,10 +143,10 @@ async function seedConcert(sql, mongo, client, concert) {
     await session.withTransaction(async () => {
       await mongo.collection('venues').updateOne({ _id: venueId }, { $set: { name: venue, 'address.city': city, 'address.state': 'Sinaloa', 'address.country': 'MX' } }, { upsert: true, session });
       await mongo.collection('seat_maps').updateOne({ _id: mapId }, { $set: { eventId, venueId, version: 2, sections: seatMap } }, { upsert: true, session });
-      await mongo.collection('events').updateOne({ _id: eventId }, { $set: {
+      await mongo.collection('events').updateOne({ _id: eventId }, { $setOnInsert: { images: [{ url: image }] }, $set: {
         title, artists: [{ name: artist }], category: 'Música', venueId, startsAt: new Date(startsAt),
         description: `Concierto ficticio de ${artist} para la demostración de Ticket OTZO.`,
-        images: [{ url: image }], status: 'published', isDemo: true, updatedAt: new Date(),
+        status: 'published', isDemo: true, updatedAt: new Date(),
       } }, { upsert: true, session });
       await mongo.collection('tickets').bulkWrite(tickets.map(ticket => ({
         updateOne: { filter: { _id: ticket.ticket_id }, update: { $setOnInsert: {

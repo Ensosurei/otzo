@@ -4,6 +4,7 @@ import { getSessionAccount } from '@/lib/auth-session';
 import { getMongoClient, getMongoDb } from '@/lib/mongodb';
 import { getTicketSql } from '@/lib/ticket-sql';
 import type { AdminEvent } from '@/lib/admin-event';
+import { CoverError, resolveCover } from '@/lib/resolve-cover';
 
 interface EventDoc {
   _id: string;
@@ -88,6 +89,10 @@ export async function POST(request: Request) {
     const action = payload.action;
     const id = field(payload, 'id', 80);
     const invalid = () => Response.json({ error: 'Revisa los datos del formulario.' }, { status: 400 });
+    if (action === 'cover') {
+      const url = await resolveCover(field(payload, 'image', 900));
+      return Response.json({ url }, { headers: noStore });
+    }
     if (action === 'price') {
       const zone = field(payload, 'zone', 100);
       const amount = payload.amount;
@@ -107,10 +112,11 @@ export async function POST(request: Request) {
     const description = field(payload, 'description', 3000);
     const venue = field(payload, 'venue', 160);
     const city = field(payload, 'city', 100);
-    const image = field(payload, 'image', 900);
+    const imageInput = field(payload, 'image', 900);
     const startsAt = new Date(field(payload, 'startsAt', 40));
     if (!title || !artist || !venue || !city || !['Música', 'Teatro', 'Cultura'].includes(category)
-      || Number.isNaN(startsAt.getTime()) || (image && URL.parse(image)?.protocol !== 'https:')) return invalid();
+      || Number.isNaN(startsAt.getTime()) || (typeof payload.image === 'string' && payload.image.length > 900)) return invalid();
+    const image = imageInput ? await resolveCover(imageInput) : '';
 
     const db = await getMongoDb();
     const client = await getMongoClient();
@@ -136,7 +142,8 @@ export async function POST(request: Request) {
     } finally {
       await session.endSession();
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof CoverError) return Response.json({ error: error.message }, { status: 422 });
     return failed();
   }
 }
