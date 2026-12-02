@@ -1,28 +1,161 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { ArrowRight, LogOut, Mail, Ticket, UserRound } from 'lucide-react';
+import { CalendarDays, CreditCard, UserRound } from 'lucide-react';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
+import { CardFields } from '@/components/ticketotzo/CardFields';
+import { CloseAccount } from '@/components/ticketotzo/CloseAccount';
+import { useToast } from '@/components/ticketotzo/Toasts';
+import { demoCards, identifyDemoCard, isDemoCardId, type DemoCardId } from '@/lib/demo-cards';
+import { ticketDateTime, type TicketOrder } from '@/lib/purchase-data';
 
-interface Account { nombre?: string; correo?: string; username?: string; }
+interface Account {
+  nombre: string;
+  correo: string;
+  username: string;
+  rol: string;
+}
+
 export default function PerfilPage() {
-  const router = useRouter();
-  const [account, setAccount] = useState<Account>({ nombre: 'Daniel Cuellar', correo: 'daniel@ejemplo.mx' });
-  const [ticketCount, setTicketCount] = useState(0);
+  const notify = useToast();
+  const [account, setAccount] = useState<Account | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [card, setCard] = useState<DemoCardId | null>(null);
+  const [cardLoading, setCardLoading] = useState(true);
+  const [cardError, setCardError] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [orders, setOrders] = useState<TicketOrder[] | null>(null);
+  const [historyFailed, setHistoryFailed] = useState(false);
+
   useEffect(() => {
-    const user = localStorage.getItem('usuario_otzo');
-    const draft = localStorage.getItem('ticket_otso_registro_demo');
-    if (user) setAccount(JSON.parse(user)); else if (draft) setAccount({ ...account, correo: JSON.parse(draft).email });
-    setTicketCount(JSON.parse(localStorage.getItem('otzo_boletos') || '[]').length);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    const controller = new AbortController();
+    fetch('/api/auth', { cache: 'no-store', signal: controller.signal }).then(async response => {
+      if (response.status === 401) return;
+      if (!response.ok) throw new Error();
+      const profile = await response.json();
+      if (!controller.signal.aborted) setAccount(profile);
+    }).catch(() => {
+      if (!controller.signal.aborted) setFailed(true);
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
   }, []);
-  return <TicketFrame><div className="mb-6"><span className="ticket-eyebrow">Tu cuenta</span><h1 className="ticket-title">Mi perfil</h1></div>
-    <div className="grid gap-5 md:grid-cols-[250px_1fr]">
-      <aside className="ticket-card h-fit p-5"><div className="grid h-12 w-12 place-items-center rounded-full bg-[#ead5fa] text-lg font-extrabold text-[#75439a]">{(account.nombre || 'DC').split(' ').map((x) => x[0]).join('').slice(0,2)}</div><h2 className="mt-3 font-extrabold">{account.nombre || account.username || 'Daniel Cuellar'}</h2><p className="mt-1 text-xs text-slate-500">{account.correo || 'daniel@ejemplo.mx'}</p><div className="mt-5 grid gap-3 border-t border-slate-100 pt-4 text-xs text-slate-600"><span className="flex items-center gap-2"><UserRound size={14} />Información personal</span><span className="flex items-center gap-2"><Mail size={14} />{account.correo || 'Correo de cuenta'}</span></div></aside>
-      <section><h2 className="mb-3 text-lg font-extrabold">Mis entradas</h2>{ticketCount === 0 ? <article className="ticket-card p-5"><div className="flex items-center justify-between"><div><p className="font-bold">“LONG LIVE” THE BLACK PARADE</p><p className="mt-1 text-xs text-slate-500">13 FEB · Estadio GNP Seguros</p></div><span className="ticket-status">Compra confirmada</span></div><div className="mt-4 flex justify-between border-t border-slate-100 pt-4 text-xs"><span className="text-slate-500">General A · 2 boletos</span><Link className="inline-flex items-center gap-1 font-bold text-[#75439a]" href="/boletos">Ver entrada <ArrowRight size={13} /></Link></div></article> : <article className="ticket-card p-5"><Ticket size={18} className="mb-2 text-[#75439a]" /><p className="font-bold">{ticketCount} reserva{ticketCount > 1 ? 's' : ''}</p><Link className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[#75439a]" href="/boletos">Ver mis entradas <ArrowRight size={13} /></Link></article>}</section>
-    </div>
-    <div className="mt-6"><button onClick={() => { localStorage.removeItem('usuario_otzo'); localStorage.removeItem('ticket_otso_registro_demo'); router.push('/'); }} className="inline-flex items-center gap-2 text-xs font-bold text-slate-500"><LogOut size={14} /> Cerrar sesión</button></div>
+
+  useEffect(() => {
+    if (!account) return;
+    const controller = new AbortController();
+    const request = { cache: 'no-store' as const, signal: controller.signal };
+    fetch('/api/profile/payment', request).then(async response => {
+      if (!response.ok) throw new Error();
+      const result = await response.json();
+      if (!controller.signal.aborted) setCard(isDemoCardId(result.cardId) ? result.cardId : null);
+    }).catch(() => {
+      if (!controller.signal.aborted) setCardError(true);
+    }).finally(() => { if (!controller.signal.aborted) setCardLoading(false); });
+    fetch('/api/purchase', request).then(async response => {
+      if (!response.ok) throw new Error();
+      const result = await response.json();
+      if (!controller.signal.aborted) setOrders(result);
+    }).catch(() => { if (!controller.signal.aborted) setHistoryFailed(true); });
+    return () => controller.abort();
+  }, [account]);
+
+  async function updateCard(cardId: DemoCardId | null) {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const response = await fetch('/api/profile/payment', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cardId }),
+      });
+      if (!response.ok) throw new Error();
+      setCard(cardId);
+      setEditing(false);
+      notify('success', cardId ? 'Método de pago guardado.' : 'Método de pago eliminado.');
+    } catch {
+      notify('error', 'No pudimos actualizar tu método de pago.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function saveCard(form: FormEvent<HTMLFormElement>) {
+    form.preventDefault();
+    const fields = new FormData(form.currentTarget);
+    const id = identifyDemoCard(
+      String(fields.get('cardNumber') || ''), String(fields.get('cardExpiry') || ''), String(fields.get('cardCode') || ''),
+    );
+    if (id) void updateCard(id);
+    else notify('error', 'Revisa los datos de la tarjeta.');
+  }
+
+  const now = Date.now();
+  const seen = new Set<string>();
+  const past = (orders ?? []).filter(order => {
+    if (order.event?.startsAt == null || order.event.startsAt > now || seen.has(order.eventId)) return false;
+    seen.add(order.eventId);
+    return true;
+  }).sort((a, b) => (b.event?.startsAt ?? 0) - (a.event?.startsAt ?? 0));
+
+  return <TicketFrame>
+    <h1 className="ticket-title mb-5">Mi perfil</h1>
+    {loading || failed || !account ? <section className="ticket-card max-w-xl p-5">
+      {loading ? <p className="ticket-subtitle">Consultando tu perfil…</p> : failed ? (
+        <p className="ticket-subtitle">No pudimos consultar tu perfil. Intenta de nuevo.</p>
+      ) : <>
+        <p className="ticket-subtitle">Inicia sesión para ver tu perfil.</p>
+        <Link className="ticket-button mt-5" href="/">Iniciar sesión</Link>
+      </>}
+    </section> : <div className="purchase-enter grid gap-5">
+      <div className="admin-grid">
+        <section className="ticket-card self-start p-6">
+          <span className="profile-icon"><UserRound size={25} aria-hidden /></span>
+          <h2 className="mt-3 text-xl font-extrabold">{account.nombre}</h2>
+          <p className="mt-1 text-sm text-slate-600">@{account.username}</p>
+          <p className="mt-1 break-all text-sm text-slate-600">{account.correo}</p>
+          <Link className="ticket-button mt-5" href="/boletos">Ver mis entradas</Link>
+        </section>
+        <section className="ticket-card self-start p-5">
+          <h2 className="flex items-center gap-2 text-lg font-extrabold"><CreditCard size={19} aria-hidden /> Método de pago</h2>
+          {cardLoading ? <p className="ticket-subtitle mt-2">Consultando método de pago…</p>
+            : cardError ? <p className="ticket-subtitle mt-2">No pudimos consultar tu método de pago.</p>
+              : editing ? <form onSubmit={saveCard} className="mt-4">
+                <fieldset className="grid gap-3" disabled={saving}>
+                  <CardFields />
+                  <div className="flex flex-wrap gap-2">
+                    <button type="submit" className="ticket-button">{saving ? 'Guardando…' : 'Guardar tarjeta'}</button>
+                    <button type="button" className="ticket-button secondary" onClick={() => setEditing(false)}>Cancelar</button>
+                  </div>
+                </fieldset>
+              </form> : <>
+                <p className="ticket-subtitle mt-2">{card ? `Tarjeta •••• ${demoCards[card].last4} · ${demoCards[card].expires}` : 'Todavía no tienes una tarjeta guardada.'}</p>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button type="button" className="ticket-button secondary" onClick={() => setEditing(true)} disabled={saving}>
+                    {card ? 'Cambiar tarjeta' : 'Agregar tarjeta'}
+                  </button>
+                  {card && <button type="button" className="ticket-button secondary" onClick={() => void updateCard(null)} disabled={saving}>Quitar</button>}
+                </div>
+              </>}
+        </section>
+      </div>
+      <section className="ticket-card p-5">
+        <h2 className="mb-3 flex items-center gap-2 text-lg font-extrabold"><CalendarDays size={19} aria-hidden /> Conciertos pasados</h2>
+        {past.length ? <div className="concert-grid">
+          {past.map(({ event, code }) => event && <article className="ticket-card overflow-hidden" key={code}>
+            {event.image && <img src={event.image} alt="" className="aspect-video w-full object-cover" loading="lazy" />}
+            <div className="p-4">
+              <h3 className="font-extrabold">{event.title}</h3>
+              <p className="ticket-subtitle">{event.startsAt !== null && ticketDateTime(event.startsAt)}</p>
+              <Link className="ticket-button secondary mt-3" href={`/boletos?orden=${encodeURIComponent(code)}`}>Ver entrada</Link>
+            </div>
+          </article>)}
+        </div> : <p className="ticket-subtitle">{historyFailed ? 'No pudimos consultar tu historial.'
+          : orders === null ? 'Consultando tu historial…' : 'Aún no tienes entradas de conciertos pasados.'}</p>}
+      </section>
+      {account.rol === 'Cliente' && <CloseAccount />}
+    </div>}
   </TicketFrame>;
 }

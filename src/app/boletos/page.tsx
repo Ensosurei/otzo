@@ -2,21 +2,79 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CalendarDays, CheckCircle2, MapPin, Ticket } from 'lucide-react';
+import { CalendarDays, ChevronDown, MapPin, Ticket } from 'lucide-react';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
 import { money } from '@/lib/ticket-data';
-
-interface Order { id: string; title: string; artist: string; date: string; venue: string; zone: string; quantity: number; total: number; status: string }
-const example: Order = { id: 'OT-0842', title: '“LONG LIVE” THE BLACK PARADE', artist: 'My Chemical Romance', date: '13 FEB', venue: 'Estadio GNP Seguros', zone: 'General A', quantity: 2, total: 4800, status: 'Compra confirmada' };
+import { ticketDateTime, type TicketOrder } from '@/lib/purchase-data';
 
 export default function BoletosPage() {
-  const [orders, setOrders] = useState<Order[]>([]);
-  useEffect(() => { const saved = JSON.parse(localStorage.getItem('otzo_boletos') || '[]') as Order[]; setOrders(saved.length ? saved : [example]); }, []);
-  return <TicketFrame><div className="mb-6"><span className="ticket-eyebrow">Tu cuenta</span><h1 className="ticket-title">Mis entradas</h1><p className="ticket-subtitle">Consulta tus reservas y detalles de acceso.</p></div>
-    <div className="grid gap-4">{orders.map((order) => <article className="ticket-card overflow-hidden" key={order.id}>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><div className="flex items-center gap-2 text-sm font-extrabold"><Ticket size={17} className="text-[#75439a]" />{order.title}</div><span className="ticket-status"><CheckCircle2 size={12} className="mr-1" />{order.status === 'Compra confirmada' ? order.status : 'Reserva de demostración'}</span></div>
-      <div className="grid gap-5 p-5 sm:grid-cols-[1fr_auto] sm:items-center"><div><p className="text-sm font-bold">{order.artist}</p><div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500"><span className="inline-flex items-center gap-1.5"><CalendarDays size={14} />{order.date}</span><span className="inline-flex items-center gap-1.5"><MapPin size={14} />{order.venue}</span></div><p className="mt-3 text-xs text-slate-500">{order.zone} · {order.quantity} boleto{order.quantity > 1 ? 's' : ''}</p></div><div className="text-right"><span className="text-[10px] text-slate-400">Folio {order.id}</span><p className="mt-1 text-lg font-extrabold">{money(order.total)} MXN</p><Link href="/inicio" className="mt-2 inline-block text-xs font-bold text-[#75439a]">Ver evento →</Link></div></div>
-    </article>)}</div>
-    <p className="mt-4 text-[11px] text-slate-400">Las entradas de ejemplo ilustran el diseño de Figma. Las compras reales requieren conectar el servicio de órdenes.</p>
+  const [orders, setOrders] = useState<TicketOrder[] | null>(null);
+  const [expanded, setExpanded] = useState('');
+  const [message, setMessage] = useState('Cargando tus entradas…');
+  const [retry, setRetry] = useState(0);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setExpanded(new URLSearchParams(window.location.search).get('orden') ?? '');
+  }, []);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    fetch('/api/purchase', { cache: 'no-store', signal: ctrl.signal }).then(async response => {
+      if (response.status === 401) { setMessage('Inicia sesión para ver tus entradas.'); return; }
+      if (!response.ok) throw new Error();
+      setOrders(await response.json());
+      setFailed(false);
+    }).catch(() => {
+      if (!ctrl.signal.aborted) { setFailed(true); setMessage('Por ahora no podemos consultar tus entradas.'); }
+    });
+    return () => ctrl.abort();
+  }, [retry]);
+
+  return <TicketFrame>
+    <h1 className="ticket-title mb-5">Mis entradas</h1>
+    {orders === null ? <div className="ticket-card p-5">
+      <p className="ticket-subtitle" role="status">{message}</p>
+      {failed && <button type="button" className="ticket-button secondary mt-3" onClick={() => setRetry(value => value + 1)}>Volver a consultar</button>}
+    </div> : !orders.length ? <div className="ticket-card p-5">
+      <p className="ticket-subtitle">Aún no tienes entradas.</p>
+      <Link className="ticket-button mt-4" href="/inicio">Explorar eventos</Link>
+    </div> : <div className="grid gap-4">
+      {orders.map(order => {
+        const event = order.event;
+        const open = order.code === expanded;
+        const detailId = `entrada-${order.code}`;
+        return <article className="ticket-card receipt-card purchase-enter overflow-hidden" key={order.code}>
+          <div className="receipt-summary">
+          <div className="receipt-cover">
+            {event?.image ? <img src={event.image} alt="" /> : <Ticket size={36} aria-hidden />}
+          </div>
+          <div className="p-5">
+            <p className="ticket-eyebrow">{order.seats.length} {order.seats.length === 1 ? 'entrada' : 'entradas'}</p>
+            <h2 className="my-1 text-lg font-extrabold">{event?.title || 'Entrada de concierto'}</h2>
+            {event?.startsAt != null && <p className="my-2 flex items-center gap-2 text-sm text-slate-600">
+              <CalendarDays size={16} aria-hidden /> {ticketDateTime(event.startsAt)}
+            </p>}
+            {event?.venue && <p className="my-2 flex items-center gap-2 text-sm text-slate-600">
+              <MapPin size={16} aria-hidden /> {event.venue}{event.city && ` · ${event.city}`}
+            </p>}
+            <button type="button" className="ticket-button secondary mt-3" aria-expanded={open} aria-controls={detailId}
+              onClick={() => setExpanded(open ? '' : order.code)}>
+              {open ? 'Ocultar detalles' : 'Ver detalles'} <ChevronDown size={16} aria-hidden />
+            </button>
+            {!order.ticketsReady && <p className="mt-3 text-sm">Tu boleto digital se está sincronizando.</p>}
+          </div>
+          </div>
+          <div id={detailId} hidden={!open} className="receipt-details border-t border-slate-100 p-5">
+            {open && <dl className="grid gap-4 text-sm sm:grid-cols-2">
+              <div><dt className="font-bold">Compra realizada</dt><dd>{order.purchasedAt ? ticketDateTime(order.purchasedAt) : 'Fecha no disponible'}</dd></div>
+              <div><dt className="font-bold">Asientos</dt><dd>{order.seats.map(seat => `${seat.zone} · ${seat.label}`).join(', ')}</dd></div>
+              <div><dt className="font-bold">Folio</dt><dd className="break-all">{order.code}</dd></div>
+              <div><dt className="font-bold">Total</dt><dd>{money(order.total)} MXN</dd></div>
+            </dl>}
+          </div>
+        </article>;
+      })}
+    </div>}
   </TicketFrame>;
 }

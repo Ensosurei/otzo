@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
+import { ThemeProvider } from '@/components/ticketotzo/ThemeToggle';
+import { ToastProvider } from '@/components/ticketotzo/Toasts';
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -20,7 +22,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="es" className={plusJakartaSans.variable}>
-      <body className="font-sans antialiased">{children}</body>
+      <body className="font-sans antialiased"><ThemeProvider><ToastProvider>{children}</ToastProvider></ThemeProvider></body>
     </html>
   );
 }

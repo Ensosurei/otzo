@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { fetchTiDB } from '@/lib/tidb-client';
 
 interface UsuarioDB {
   id: number;
@@ -15,6 +14,7 @@ interface UsuarioDB {
 export interface PermisosEstructura {
   rol: string | null;
   cargado: boolean;
+  servicioNoDisponible: boolean;
 
   // Dashboard y Visualización de Módulos
   puedeVerUsuarios: boolean;
@@ -32,42 +32,34 @@ export interface PermisosEstructura {
 export function usePermisos(): PermisosEstructura {
   const [rol, setRol] = useState<string | null>(null);
   const [cargado, setCargado] = useState<boolean>(false);
+  const [servicioNoDisponible, setServicioNoDisponible] = useState(false);
 
   useEffect(() => {
+    const controller = new AbortController();
     const obtenerPermisosDinamicos = async () => {
       try {
-        const guardado = localStorage.getItem('usuario_otzo');
-        if (!guardado) {
-          setCargado(true);
-          return;
+        const response = await fetch('/api/auth', { cache: 'no-store', signal: controller.signal });
+        if (response.status >= 500) throw new Error();
+        const account: UsuarioDB | null = response.ok ? await response.json() : null;
+        if (!controller.signal.aborted) setRol(account?.estado === 'Activo' ? account.rol : null);
+      } catch {
+        if (!controller.signal.aborted) {
+          setRol(null);
+          setServicioNoDisponible(true);
         }
-
-        const usuarioSesion = JSON.parse(guardado);
-
-        if (usuarioSesion?.id) {
-          const respuesta = await fetchTiDB<UsuarioDB[] | UsuarioDB>(`/usuarios/${usuarioSesion.id}`);
-          const usuarioBD = Array.isArray(respuesta) ? respuesta[0] : respuesta;
-
-          if (usuarioBD && usuarioBD.estado === 'Activo') {
-            setRol(usuarioBD.rol);
-          } else {
-            setRol(null);
-          }
-        }
-      } catch (err) {
-        console.error('Error al consultar permisos dinámicos en TiDB:', err);
-        setRol(null);
       } finally {
-        setCargado(true);
+        if (!controller.signal.aborted) setCargado(true);
       }
     };
 
     obtenerPermisosDinamicos();
+    return () => controller.abort();
   }, []);
 
   return {
     rol,
     cargado,
+    servicioNoDisponible,
 
     // VISUALIZACIÓN EN DASHBOARD (Admin y Auditor ven todo. Capturista solo productos)
     puedeVerUsuarios: rol === 'Administrador' || rol === 'Auditor',

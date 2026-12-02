@@ -29,7 +29,7 @@ export default function HomePage() {
     },
     {
       titulo: 'Respaldos y Sistema',
-      descripcion: 'Monitoreo de snapshots de TiDB Cloud, logs de auditoría y copias de seguridad.',
+      descripcion: 'Estado de los servicios, historial y descargas de respaldos.',
       icono: Database,
       ruta: '/respaldos',
       badge: 'Disponible',

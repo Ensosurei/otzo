@@ -26,6 +26,7 @@
 .env*.local
 .env.production
 .env.development
+/USUARIOS_DEMO.local.md
 
 # ==========================================
 # Vercel y Archivos de Despliegue

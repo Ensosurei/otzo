@@ -3,7 +3,6 @@
 import { useState, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, ArrowRight, Eye, EyeOff, LockKeyhole, Mail } from 'lucide-react';
-import { fetchTiDB } from '@/lib/tidb-client';
 import { TicketLogo } from '@/components/ticketotzo/TicketHeader';
 
 interface LoginUser { id: number; username: string; correo: string; rol?: string; estado?: string; [key: string]: unknown }
@@ -21,26 +20,18 @@ export default function LoginPage() {
     setLoading(true);
     setError('');
     try {
-      const identifier = email.trim();
-      const users = await fetchTiDB<LoginUser[]>('/usuarios');
-      const user = Array.isArray(users) ? users.find((item) =>
-        item.username?.toLowerCase() === identifier.toLowerCase() || item.correo?.toLowerCase() === identifier.toLowerCase()
-      ) : undefined;
-      if (!user || user.estado === 'Inactivo') {
-        setError(user ? 'Tu cuenta está inactiva. Contacta a soporte.' : 'Correo o contraseña incorrectos.');
-        return;
-      }
-      const result = await fetchTiDB<LoginUser[]>('/auth/login', {
+      const response = await fetch('/api/auth', {
         method: 'POST',
-        body: JSON.stringify({ username: user.username, password }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: email.trim(), password }),
       });
-      if (!Array.isArray(result) || result.length === 0) {
-        setError('Correo o contraseña incorrectos.');
-        return;
-      }
-      const account = result[0];
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'No pudimos iniciar sesión.');
+      const account: LoginUser = result;
       localStorage.setItem('usuario_otzo', JSON.stringify(account));
-      router.push(account.rol === 'Administrador' || account.rol === 'Auditor' ? '/admin/monitoreo' : '/inicio');
+      const next = new URLSearchParams(window.location.search).get('continuar');
+      const safeDestination = next && /^\/(asientos|checkout)\?/.test(next) ? next : null;
+      router.push(account.rol === 'Administrador' || account.rol === 'Auditor' ? '/admin/monitoreo' : safeDestination ?? '/inicio');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No pudimos conectar con el servicio. Intenta de nuevo.');
     } finally {
@@ -71,7 +62,6 @@ export default function LoginPage() {
           <button className="ticket-button w-full" type="submit" disabled={loading}>{loading ? 'Iniciando sesión…' : <>Iniciar sesión <ArrowRight size={16} /></>}</button>
         </form>
         <p className="mt-6 text-center text-xs text-slate-500">¿Aún no tienes cuenta? <a className="auth-link" href="/registro">Crear cuenta</a></p>
-        <p className="mt-3 text-center text-xs"><a className="auth-link" href="/acceso">¿Qué vamos a hacer hoy?</a></p>
       </section>
     </main>
   );

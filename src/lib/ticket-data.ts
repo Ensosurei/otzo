@@ -7,6 +7,25 @@ export interface EventSeat {
   available: boolean;
 }
 
+export interface ZonePrice {
+  zone: string;
+  amount: number;
+  available?: number;
+  capacity?: number;
+}
+
+export function zoneAvailability(price: ZonePrice) {
+  return price.capacity ? `${Math.round(100 * (price.available ?? 0) / price.capacity)}% libre` : 'Sin dato de ocupación';
+}
+
+export function preferredZone(prices: ZonePrice[], requested?: string | null) {
+  return prices.find(item => item.zone === requested)?.zone
+    ?? prices.find(item => item.zone === 'General B' && (item.available ?? 0) > 0)?.zone
+    ?? prices.find(item => (item.available ?? 0) > 0)?.zone
+    ?? prices[0]?.zone
+    ?? '';
+}
+
 export async function readSeats(event: string, zone: string, signal?: AbortSignal): Promise<EventSeat[]> {
   const params = new URLSearchParams({ evento: event, zona: zone });
   const response = await fetch(`/api/events/seats?${params}`, { cache: 'no-store', signal });
@@ -24,92 +43,41 @@ export interface TicketEvent {
   city: string;
   description: string;
   image: string;
-  prices: { zone: string; amount: number; available?: number; capacity?: number }[];
+  prices: ZonePrice[];
   available: number;
+  isDemo?: boolean;
+  inventoryUnavailable?: boolean;
+  catalogLimited?: boolean;
 }
 
-export const sampleEvents: TicketEvent[] = [
-  {
-    id: 'black-parade',
-    title: '“LONG LIVE” THE BLACK PARADE',
-    artist: 'My Chemical Romance',
-    category: 'Música',
-    date: '13 FEB',
-    venue: 'Estadio GNP Seguros',
-    city: 'Ciudad de México',
-    description: 'Una noche con My Chemical Romance para celebrar The Black Parade en el Estadio GNP Seguros.',
-    image: 'https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&w=1200&q=85',
-    prices: [
-      { zone: 'General A', amount: 2400 },
-      { zone: 'General B', amount: 1500 },
-      { zone: 'Grada preferente', amount: 1800 },
-      { zone: 'Grada general', amount: 1100 },
-    ],
-    available: 11520,
-  },
-  {
-    id: 'fall-out-boy',
-    title: 'SO MUCH FOR (TOUR) DUST',
-    artist: 'Fall Out Boy',
-    category: 'Música',
-    date: '21 NOV',
-    venue: 'Estadio GNP Seguros',
-    city: 'Ciudad de México',
-    description: 'Fall Out Boy llega a la Ciudad de México con un show lleno de energía.',
-    image: 'https://images.unsplash.com/photo-1501386761578-eac5c94b800a?auto=format&fit=crop&w=1200&q=85',
-    prices: [
-      { zone: 'General A', amount: 2200 },
-      { zone: 'General B', amount: 1450 },
-      { zone: 'Grada preferente', amount: 1750 },
-      { zone: 'Grada general', amount: 950 },
-    ],
-    available: 8400,
-  },
-  {
-    id: 'noche-de-teatro',
-    title: 'Una noche de teatro',
-    artist: 'Compañía Nacional de Teatro',
-    category: 'Teatro',
-    date: '08 DIC',
-    venue: 'Teatro de la Ciudad',
-    city: 'Ciudad de México',
-    description: 'Una puesta en escena para compartir y disfrutar en familia.',
-    image: 'https://images.unsplash.com/photo-1503095396549-807759245b35?auto=format&fit=crop&w=1200&q=85',
-    prices: [{ zone: 'Preferente', amount: 680 }, { zone: 'General', amount: 420 }],
-    available: 960,
-  },
-];
+export const fallbackEventImage = 'https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&w=1200&q=85';
 
 let catalogSnapshot: { events: TicketEvent[]; expiresAt: number } | undefined;
 
-async function loadCatalog(): Promise<TicketEvent[]> {
-  if (catalogSnapshot && catalogSnapshot.expiresAt > Date.now()) return catalogSnapshot.events;
+export function invalidateCatalog() {
+  catalogSnapshot = undefined;
+}
+
+export async function getEvents(refresh = false): Promise<TicketEvent[]> {
+  if (!refresh && catalogSnapshot && catalogSnapshot.expiresAt > Date.now()) return catalogSnapshot.events;
   try {
     const response = await fetch('/api/events', { cache: 'no-store' });
     if (response.ok) {
       const events = await response.json() as TicketEvent[];
-      catalogSnapshot = { events, expiresAt: Date.now() + 60_000 };
+      catalogSnapshot = { events, expiresAt: Date.now() + (events.some(item => item.inventoryUnavailable || item.catalogLimited) ? 5000 : 60_000) };
       return events;
     }
   } catch {
-    // Use the example catalog when the live catalog is unavailable.
+    // Keep the last successful catalog available during a temporary interruption.
   }
-  return sampleEvents;
+  if (catalogSnapshot) return catalogSnapshot.events.map(event => ({ ...event, inventoryUnavailable: true, catalogLimited: true }));
+  throw new Error('No pudimos cargar los eventos.');
 }
 
-export async function getEvents(): Promise<TicketEvent[]> {
-  let events = await loadCatalog();
-  if (typeof window !== 'undefined') {
-    const edits = JSON.parse(localStorage.getItem('ticket_otso_event_edits') || '{}') as Record<string, Partial<TicketEvent>>;
-    events = events.map((event) => ({ ...event, ...edits[event.id] }));
-  }
-  return events;
-}
-
-export async function getEvent(id: string): Promise<TicketEvent> {
+export async function getEvent(id: string): Promise<TicketEvent | null> {
   const events = await getEvents();
-  return events.find((event) => event.id === id) || events[0] || sampleEvents[0];
+  return events.find((event) => event.id === id) ?? null;
 }
 
 export const money = (amount: number) =>
-  new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(amount);
+  new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount);

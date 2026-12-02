@@ -1,23 +1,79 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, LockKeyhole, Mail, UserRound } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { TicketLogo } from '@/components/ticketotzo/TicketHeader';
+import { useToast } from '@/components/ticketotzo/Toasts';
 
 export default function RegistroPage() {
-  const [sent, setSent] = useState(false);
-  const [email, setEmail] = useState('');
-  function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); localStorage.setItem('ticket_otso_registro_demo', JSON.stringify({ email })); setSent(true); }
-  return <main className="auth-page"><section className="auth-card"><TicketLogo />
-    <h1 className="auth-heading">Crea tu cuenta</h1><p className="auth-caption">Guarda tus eventos favoritos y consulta tus entradas desde un solo lugar.</p>
-    {sent ? <div className="auth-success"><CheckCircle2 size={16} className="mr-2 inline" />Listo. El registro se guardó en esta vista previa; el backend actual aún no tiene una ruta de alta para compradores.</div> :
-      <form className="auth-form" onSubmit={submit}>
-        <label><span className="ticket-label"><UserRound size={14} className="mr-1.5 inline" />Nombre completo</span><input className="ticket-input" required placeholder="Tu nombre" /></label>
-        <label><span className="ticket-label"><Mail size={14} className="mr-1.5 inline" />Correo electrónico</span><input className="ticket-input" type="email" required placeholder="correo@ejemplo.com" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-        <label><span className="ticket-label"><LockKeyhole size={14} className="mr-1.5 inline" />Contraseña</span><input className="ticket-input" type="password" minLength={8} required placeholder="Mínimo 8 caracteres" /></label>
-        <button className="ticket-button w-full" type="submit">Crear cuenta</button>
-      </form>}
-    <p className="mt-6 text-center text-xs text-slate-500">¿Ya tienes cuenta? <Link href="/" className="auth-link">Inicia sesión</Link></p>
-  </section></main>;
+  const notify = useToast();
+  const [busy, setBusy] = useState(false);
+  const [created, setCreated] = useState(false);
+  const submitting = useRef(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting.current) return;
+    const fields = new FormData(event.currentTarget);
+    const input = Object.fromEntries(fields);
+    if (input.password !== input.confirmPassword) {
+      notify('error', 'Las contraseñas no coinciden.');
+      return;
+    }
+
+    submitting.current = true;
+    setBusy(true);
+    try {
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      if (!response.ok) {
+        const result = await response.json();
+        notify('error', result.error || 'No pudimos crear tu cuenta. Intenta de nuevo.');
+        return;
+      }
+      setCreated(true);
+      notify('success', 'Tu cuenta está lista.');
+    } catch {
+      notify('error', 'No pudimos crear tu cuenta. Intenta de nuevo.');
+    } finally {
+      setBusy(false);
+      submitting.current = false;
+    }
+  }
+
+  return <main className="auth-page">
+    <section className="auth-card">
+      <TicketLogo />
+      <h1 className="auth-heading">Crea tu cuenta</h1>
+      <p className="auth-caption">Regístrate para comprar y consultar tus entradas.</p>
+      {created ? <>
+        <p className="auth-success"><CheckCircle2 size={16} className="mr-2 inline" />Tu cuenta fue creada. Entra con tu usuario o correo.</p>
+        <Link href="/" className="ticket-button mt-4 w-full">Iniciar sesión</Link>
+      </> : <>
+        <form className="auth-form" onSubmit={submit}>
+          <fieldset className="auth-form" disabled={busy}>
+            <label><span className="ticket-label">Nombre completo</span>
+              <input className="ticket-input" name="nombre" autoComplete="name" minLength={2} maxLength={150} required /></label>
+            <label><span className="ticket-label">Nombre de usuario</span>
+              <input className="ticket-input" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
+                minLength={3} maxLength={32} pattern="[A-Za-z0-9._\x2d]{3,32}" aria-describedby="username-help" required />
+            </label>
+            <p id="username-help" className="-mt-2 text-xs text-slate-500">Entre 3 y 32 caracteres. Usa letras, números, puntos, guiones o guiones bajos.</p>
+            <label><span className="ticket-label">Correo electrónico</span>
+              <input className="ticket-input" name="correo" type="email" autoComplete="email" maxLength={254} required /></label>
+            <label><span className="ticket-label">Contraseña</span>
+              <input className="ticket-input" name="password" type="password" autoComplete="new-password" minLength={8} maxLength={72} placeholder="Al menos 8 caracteres" required /></label>
+            <label><span className="ticket-label">Confirmar contraseña</span>
+              <input className="ticket-input" name="confirmPassword" type="password" autoComplete="new-password" minLength={8} maxLength={72} required /></label>
+            <button className="ticket-button w-full" type="submit">{busy ? 'Creando cuenta…' : 'Crear cuenta'}</button>
+          </fieldset>
+        </form>
+        <p className="mt-6 text-center text-xs text-slate-500">¿Ya tienes cuenta? <Link href="/" className="auth-link">Inicia sesión</Link></p>
+      </>}
+    </section>
+  </main>;
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
+import { getSessionAccount } from '@/lib/auth-session';
 
 function md5(str: string): string {
   return crypto.createHash('md5').update(str).digest('hex');
@@ -54,18 +55,42 @@ function generateDigestAuthHeader(
 
 export async function POST(req: NextRequest) {
   try {
+    const { endpoint, method = 'GET', body } = await req.json();
+    if (typeof endpoint !== 'string' || !['GET', 'POST', 'PUT', 'DELETE'].includes(method)) {
+      return NextResponse.json({ error: 'Solicitud inválida.' }, { status: 400 });
+    }
+
+    const users = endpoint === '/usuarios' && (method === 'GET' || method === 'POST')
+      || /^\/usuarios\/[0-9]+$/.test(endpoint) && ['GET', 'PUT', 'DELETE'].includes(method);
+    const products = endpoint === '/productos' && (method === 'GET' || method === 'POST')
+      || /^\/productos\/[0-9]+$/.test(endpoint) && ['GET', 'PUT', 'DELETE'].includes(method);
+    const backupLog = endpoint === '/respaldos/log' && (method === 'GET' || method === 'POST');
+    const inventory = /^\/inventario\?event_id=[A-Za-z0-9_%.-]+$/.test(endpoint) && method === 'GET';
+    if (!users && !products && !backupLog && !inventory) {
+      return NextResponse.json({ error: 'Ruta no disponible.' }, { status: 404 });
+    }
+    if (!inventory) {
+      const account = await getSessionAccount();
+      if (!account) return NextResponse.json({ error: 'Inicia sesión.' }, { status: 401 });
+      const { rol } = account;
+      const privileged = rol === 'Administrador' || rol === 'Auditor';
+      const allowed = products
+        ? rol === 'Capturista' || (method === 'GET' && privileged)
+        : rol === 'Administrador' || (method === 'GET' && rol === 'Auditor');
+      if (!allowed) return NextResponse.json({ error: 'Acceso denegado.' }, { status: 403 });
+    }
+
     const rawUrl = process.env.TIDB_DATA_APP_URL || '';
     const publicKey = (process.env.TIDB_PUBLIC_KEY || '').trim();
     const privateKey = (process.env.TIDB_PRIVATE_KEY || '').trim();
 
     if (!publicKey || !privateKey || !rawUrl) {
       return NextResponse.json(
-        { error: 'Faltan credenciales en .env.local (TIDB_DATA_APP_URL, TIDB_PUBLIC_KEY o TIDB_PRIVATE_KEY)' },
+        { error: 'El servicio no está disponible en este momento.' },
         { status: 500 }
       );
     }
 
-    const { endpoint, method = 'GET', body } = await req.json();
     const baseUrl = rawUrl.replace(/\/$/, '');
     const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
     const fullUrl = `${baseUrl}${cleanEndpoint}`;
@@ -110,18 +135,17 @@ export async function POST(req: NextRequest) {
     }
 
     if (!response.ok) {
-      const errorText = await response.text();
       return NextResponse.json(
-        { error: `Error TiDB [${response.status}]: ${errorText || response.statusText}` },
+        { error: 'No pudimos completar la operación.' },
         { status: response.status }
       );
     }
 
     const data = await response.json();
     return NextResponse.json(data.data?.rows || data);
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { error: error.message || 'Error interno del servidor' },
+      { error: 'Error interno del servidor' },
       { status: 500 }
     );
   }

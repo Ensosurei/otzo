@@ -17,7 +17,7 @@ export function getMongoClient(): Promise<MongoClient> {
   }
 
   if (!mongoGlobal.otzoMongoClientPromise) {
-    const client = new MongoClient(uri);
+    const client = new MongoClient(uri, { serverSelectionTimeoutMS: 8000 });
     mongoGlobal.otzoMongoClientPromise = client.connect().catch((error: unknown) => {
       mongoGlobal.otzoMongoClientPromise = undefined;
       throw error;
