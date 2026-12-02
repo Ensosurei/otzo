@@ -6,13 +6,24 @@ import Link from 'next/link';
 import { Activity, UsersRound } from 'lucide-react';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
 import { StadiumMap } from '@/components/ticketotzo/StadiumMap';
-import { getEvent, zoneAvailability, type TicketEvent, type ZonePrice } from '@/lib/ticket-data';
+import { getEvent, type TicketEvent, type ZonePrice } from '@/lib/ticket-data';
 
-const length = 10;
+const queueSize = 10_000;
+const waitMs = 60_000;
+const introMs = 1000;
+const format = new Intl.NumberFormat('en-US');
+
+function estimatedPercent(zone: ZonePrice, progress: number) {
+  const available = zone.available ?? 0;
+  if (!zone.capacity || !available) return 0;
+  const weight = [...zone.zone].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 127, 0);
+  const drop = (10 + weight % 27) * progress;
+  return Math.max(1, Math.round(100 * available / zone.capacity - drop));
+}
 
 export default function FilaPage() {
   const router = useRouter();
-  const [ahead, setAhead] = useState(length);
+  const [ahead, setAhead] = useState(queueSize);
   const [event, setEvent] = useState<TicketEvent | null>(null);
   const [id, setId] = useState('');
   const [prices, setPrices] = useState<ZonePrice[]>([]);
@@ -25,12 +36,15 @@ export default function FilaPage() {
     const inventoryUrl = `/api/events/availability?evento=${encodeURIComponent(eventId)}`;
     setId(eventId);
     const controller = new AbortController();
-    const key = `otzo-queue:${eventId}`;
+    const key = `otzo-queue-v2:${eventId}`;
     const now = Date.now();
     const saved = Number(sessionStorage.getItem(key));
     const start = saved > 0 && saved <= now && now - saved < 600_000 ? saved : now;
     sessionStorage.setItem(key, String(start));
-    const update = () => setAhead(Math.max(0, length - Math.floor((Date.now() - start) / 2000)));
+    const update = () => {
+      const movingTime = Math.max(0, Date.now() - start - introMs);
+      setAhead(Math.ceil(queueSize * Math.max(0, 1 - movingTime / (waitMs - introMs))));
+    };
     update();
     const clock = window.setInterval(update, 250);
     void getEvent(eventId).then(result => {
@@ -64,6 +78,9 @@ export default function FilaPage() {
   }, [ahead, stale, hasSeats, id, router]);
 
   const viewed = prices.find(item => item.zone === inspection);
+  const done = queueSize - ahead;
+  const progress = done / queueSize;
+  const estimates = new Map(prices.map(zone => [zone.zone, estimatedPercent(zone, progress)]));
   return <TicketFrame>
     <div className="purchase-enter">
       <h1 className="ticket-title">Fila virtual</h1>
@@ -73,10 +90,10 @@ export default function FilaPage() {
           {event?.image && <img src={event.image} alt="" className="mb-5 aspect-[3/1] w-full rounded-xl object-cover" />}
           <div className="flex items-center gap-2 text-sm text-slate-500"><UsersRound size={17} aria-hidden /> Tu turno</div>
           <p className="my-3 text-3xl font-extrabold tabular-nums" aria-live="polite">
-            {ahead ? `${ahead} ${ahead === 1 ? 'persona' : 'personas'} delante` : 'Es tu turno'}
+            {ahead ? `${format.format(ahead)} ${ahead === 1 ? 'persona' : 'personas'} delante` : 'Es tu turno'}
           </p>
-          <div className="queue-meter" role="progressbar" aria-valuemin={0} aria-valuemax={10} aria-valuenow={10 - ahead} aria-label="Avance de la fila">
-            <span style={{ width: `${(10 - ahead) * 10}%` }} />
+          <div className="queue-meter" role="progressbar" aria-valuemin={0} aria-valuemax={queueSize} aria-valuenow={done} aria-label="Avance de la fila">
+            <span style={{ width: `${progress * 100}%` }} />
           </div>
           <p className="mt-3 text-sm" role="status">{stale ? 'Conservas tu lugar mientras actualizamos la disponibilidad.'
             : ahead === 0 ? (hasSeats ? 'Abriendo tu selección de asientos…' : prices.length ? 'Por ahora no hay lugares disponibles.' : 'Consultando disponibilidad…')
@@ -85,10 +102,10 @@ export default function FilaPage() {
         </section>
         <section className="ticket-card p-5">
           <h2 className="flex items-center gap-2 font-extrabold"><Activity size={17} aria-hidden /> Disponibilidad en vivo</h2>
-          <p className="ticket-subtitle mt-1">Toca una zona para conocer su disponibilidad.</p>
-          <StadiumMap prices={prices} selected={inspection} onSelect={setInspection} live />
+          <p className="ticket-subtitle mt-1">Toca una zona para ver la disponibilidad estimada durante la espera.</p>
+          <StadiumMap prices={prices} selected={inspection} onSelect={setInspection} live livePercents={estimates} />
           {viewed && <p className="rounded-xl border border-slate-200 px-3 py-2 text-sm" role="status">
-            <strong>{viewed.zone}</strong> · {zoneAvailability(viewed)} · {viewed.available} de {viewed.capacity} asientos
+            <strong>{viewed.zone}</strong> · {estimates.get(viewed.zone)}% estimado
           </p>}
         </section>
       </div>

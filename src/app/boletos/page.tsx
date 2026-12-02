@@ -43,7 +43,9 @@ export default function BoletosPage() {
       {orders.map(order => {
         const event = order.event;
         const open = order.code === expanded;
+        const detailId = `entrada-${order.code}`;
         return <article className="ticket-card receipt-card purchase-enter overflow-hidden" key={order.code}>
+          <div className="receipt-summary">
           <div className="receipt-cover">
             {event?.image ? <img src={event.image} alt="" /> : <Ticket size={36} aria-hidden />}
           </div>
@@ -56,12 +58,15 @@ export default function BoletosPage() {
             {event?.venue && <p className="my-2 flex items-center gap-2 text-sm text-slate-600">
               <MapPin size={16} aria-hidden /> {event.venue}{event.city && ` · ${event.city}`}
             </p>}
-            <button type="button" className="ticket-button secondary mt-3" aria-expanded={open}
+            <button type="button" className="ticket-button secondary mt-3" aria-expanded={open} aria-controls={detailId}
               onClick={() => setExpanded(open ? '' : order.code)}>
               {open ? 'Ocultar detalles' : 'Ver detalles'} <ChevronDown size={16} aria-hidden />
             </button>
             {!order.ticketsReady && <p className="mt-3 text-sm">Tu boleto digital se está sincronizando.</p>}
-            {open && <dl className="mt-4 grid gap-3 border-t border-slate-100 pt-3 text-sm">
+          </div>
+          </div>
+          <div id={detailId} hidden={!open} className="receipt-details border-t border-slate-100 p-5">
+            {open && <dl className="grid gap-4 text-sm sm:grid-cols-2">
               <div><dt className="font-bold">Compra realizada</dt><dd>{order.purchasedAt ? ticketDateTime(order.purchasedAt) : 'Fecha no disponible'}</dd></div>
               <div><dt className="font-bold">Asientos</dt><dd>{order.seats.map(seat => `${seat.zone} · ${seat.label}`).join(', ')}</dd></div>
               <div><dt className="font-bold">Folio</dt><dd className="break-all">{order.code}</dd></div>

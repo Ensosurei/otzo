@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { CalendarDays, CreditCard, UserRound } from 'lucide-react';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
 import { CardFields } from '@/components/ticketotzo/CardFields';
+import { CloseAccount } from '@/components/ticketotzo/CloseAccount';
 import { useToast } from '@/components/ticketotzo/Toasts';
 import { demoCards, identifyDemoCard, isDemoCardId, type DemoCardId } from '@/lib/demo-cards';
 import { ticketDateTime, type TicketOrder } from '@/lib/purchase-data';
@@ -13,6 +14,7 @@ interface Account {
   nombre: string;
   correo: string;
   username: string;
+  rol: string;
 }
 
 export default function PerfilPage() {
@@ -153,6 +155,7 @@ export default function PerfilPage() {
         </div> : <p className="ticket-subtitle">{historyFailed ? 'No pudimos consultar tu historial.'
           : orders === null ? 'Consultando tu historial…' : 'Aún no tienes entradas de conciertos pasados.'}</p>}
       </section>
+      {account.rol === 'Cliente' && <CloseAccount />}
     </div>}
   </TicketFrame>;
 }

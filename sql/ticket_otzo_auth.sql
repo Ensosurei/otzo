@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS ticket_users (
   password_hash CHAR(60) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   rol ENUM('Administrador', 'Cliente', 'Auditor', 'Capturista') NOT NULL DEFAULT 'Cliente',
   estado ENUM('Activo', 'Inactivo') NOT NULL DEFAULT 'Activo',
+  closed_at DATETIME(3) DEFAULT NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_ticket_user_email (correo),
   UNIQUE KEY uq_ticket_user_username (username)

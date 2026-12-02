@@ -85,14 +85,21 @@ body:has(.ticket-header) .theme-fallback { display:none; }
 .seat-option:hover:not(:disabled) { transform:translateY(-2px); }
 .seat-option[aria-pressed="true"] { background:#75439a; color:white; border-color:#75439a; }
 .seat-option:disabled { opacity:.47; cursor:not-allowed; }
-.receipt-card { display:grid; grid-template-columns:minmax(180px,30%) 1fr; }
-.receipt-cover { display:grid; place-items:center; min-height:160px; background:var(--ticket-purple-soft); color:var(--ticket-purple); }
-.receipt-cover img { width:100%; height:100%; max-height:310px; object-fit:cover; }
+.receipt-summary { display:grid; grid-template-columns:minmax(180px,30%) minmax(0,1fr); align-items:start; }
+.receipt-cover { display:grid; place-items:center; height:190px; overflow:hidden; background:var(--ticket-purple-soft); color:var(--ticket-purple); }
+.receipt-cover img { display:block; width:100%; height:190px; object-fit:cover; }
+.receipt-details { background:var(--ticket-surface); min-width:0; }
+.purchase-countdown { position:sticky; top:8px; z-index:20; max-width:680px; margin-top:14px; color:var(--ticket-purple); }
+.purchase-time { font-size:clamp(30px,6vw,44px); font-weight:800; line-height:1; font-variant-numeric:tabular-nums; }
+.purchase-countdown[data-urgent="true"] { color:#a22d59; }
+.ticket-button.danger-button { background:#9d2f54; }
+.ticket-button.danger-button:hover:not(:disabled) { background:#78203e; }
+[data-theme="dark"] .purchase-countdown[data-urgent="true"] { color:#f1a6bd; }
 .profile-icon { display:grid; place-items:center; width:48px; height:48px; border-radius:14px; background:var(--ticket-purple-soft); color:var(--ticket-purple); }
 @keyframes purchase-enter { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
 @keyframes purchase-check { from { opacity:0; transform:scale(.65); } to { opacity:1; transform:scale(1); } }
 @keyframes zone-update { from { opacity:.4; } to { opacity:1; } }
-@media (max-width:590px) { .receipt-card { grid-template-columns:1fr; } .receipt-cover img { aspect-ratio:2; height:auto; } }
+@media (max-width:590px) { .receipt-summary { grid-template-columns:1fr; } }
 @media (prefers-reduced-motion:reduce) { .purchase-enter,.purchase-check,.zone-percentage { animation:none; } .queue-meter span,.stadium-zone path,.seat-option { transition:none; } .seat-option:hover:not(:disabled) { transform:none; } }
 .ticket-input:focus,.ticket-select:focus { border-color:var(--ticket-purple); box-shadow:0 0 0 3px #75439a1a; }
 .ticket-label { display:block; margin-bottom:7px; color:#3b4554; font-size:12px; font-weight:700; }

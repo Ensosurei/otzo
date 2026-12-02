@@ -56,6 +56,8 @@ La bitácora inicial está en [`BITACORA_PRUEBAS_2026-12-01.md`](BITACORA_PRUEBA
 - [Esquema SQL de TiDB](sql/ticket_otzo_tidb.sql): asientos y reservas, órdenes, partidas y registros de intentos de pago.
 - Aplica [el esquema de acceso](sql/ticket_otzo_auth.sql), [el esquema de respaldos](sql/ticket_otzo_backups.sql) y [el caché de catálogo](sql/ticket_otzo_catalog_cache.sql). Si la tabla de respaldos ya existe, aplica también [la migración para el ZIP completo](sql/ticket_otzo_backup_complete.sql).
 - Aplica [la tabla de preferencias de pago](sql/ticket_otzo_payment_preferences.sql) para guardar métodos ficticios por cuenta. El servidor solo recibe y conserva el identificador del método.
+- Aplica [la tabla de tiempos de selección](sql/ticket_otzo_selection_windows.sql) para conservar el plazo de compra al pasar de la selección al pago.
+- En instalaciones existentes aplica [la migración de bajas de cuenta](sql/ticket_otzo_account_closures.sql) para distinguir una baja definitiva de una suspensión.
 - El catálogo reducido se actualiza al consultar el catálogo con ambas bases disponibles. Los boletos pendientes se sincronizan al volver a consultar el folio o las entradas.
 - El ZIP de respaldo contiene un SQL de inventario y órdenes y un archivo de catálogo en Extended JSON. Guarda una copia fuera de la app para conservarla si el servicio de archivos no está disponible.
 - [Configuración de MongoDB](MONGODB_CONFIGURACION_TICKET_OTZO.md): distribución de datos del documento de justificación, cuatro colecciones e índices sugeridos.

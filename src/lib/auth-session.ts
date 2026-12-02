@@ -4,6 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import bcrypt from 'bcryptjs';
 import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
+import { lockActiveUser, withTicketTransaction } from '@/lib/ticket-sql';
 
 export const sessionCookie = 'otzo_session';
 export const sessionSeconds = 8 * 60 * 60;
@@ -50,7 +51,7 @@ export async function registerCustomer(input: { nombre: string; correo: string; 
 export async function authenticate(identifier: string, password: string) {
   const [rows] = await authDb().execute<(Account & { password_hash: string })[]>(
     `SELECT ${accountFields}, password_hash FROM ticket_users
-     WHERE correo = ? OR username = ? LIMIT 2`,
+     WHERE (correo = ? OR username = ?) AND closed_at IS NULL LIMIT 2`,
     [identifier, identifier],
   );
   const row = rows.length === 1 ? rows[0] : undefined;
@@ -63,14 +64,14 @@ export async function authenticate(identifier: string, password: string) {
 
 export async function startSession(userId: number) {
   const token = randomBytes(32).toString('base64url');
-  await authDb().execute(
-    'DELETE FROM ticket_sessions WHERE user_id = ? AND expires_at <= UTC_TIMESTAMP()',
-    [userId],
-  );
-  await authDb().execute(
-    'INSERT INTO ticket_sessions (token_hash, user_id, expires_at) VALUES (?, ?, TIMESTAMPADD(SECOND, ?, UTC_TIMESTAMP()))',
-    [digest(token), userId, sessionSeconds],
-  );
+  await withTicketTransaction(async db => {
+    if (!await lockActiveUser(db, userId)) throw new Error('ACCOUNT_INACTIVE');
+    await db.execute('DELETE FROM ticket_sessions WHERE user_id = ? AND expires_at <= UTC_TIMESTAMP()', [userId]);
+    await db.query(
+      'INSERT INTO ticket_sessions (token_hash, user_id, expires_at) VALUES (?, ?, UTC_TIMESTAMP() + INTERVAL ? SECOND)',
+      [digest(token), userId, sessionSeconds],
+    );
+  });
   return token;
 }
 
@@ -85,7 +86,7 @@ export async function getSessionAccount() {
   const [rows] = await authDb().execute<Account[]>(
     `SELECT u.${accountFields.split(', ').join(', u.')} FROM ticket_sessions AS s
      INNER JOIN ticket_users AS u ON u.id = s.user_id
-     WHERE s.token_hash = ? AND s.expires_at > UTC_TIMESTAMP() AND u.estado = 'Activo'`,
+     WHERE s.token_hash = ? AND s.expires_at > UTC_TIMESTAMP() AND u.estado = 'Activo' AND u.closed_at IS NULL`,
     [digest(token)],
   );
   return rows[0] ?? null;

@@ -1,10 +1,11 @@
 import { getSessionAccount } from '@/lib/auth-session';
-import { completeOrder, listOrders, readOrder, reserveSeats } from '@/lib/ticket-purchase';
+import { completeOrder, getSelectionWindow, listOrders, readOrder, reserveSeats, startSelectionWindow } from '@/lib/ticket-purchase';
 import { demoCards, isDemoCardId } from '@/lib/demo-cards';
 
 const headers = { 'Cache-Control': 'no-store' };
 const codePattern = /^OT-[a-f0-9-]{36}$/i;
 const uuidPattern = /^[a-f0-9-]{36}$/i;
+const checkoutEvent = /^otzo-demo-concierto-\d{3}$/;
 const signIn = () => Response.json({ error: 'Inicia sesión para continuar.' }, { status: 401, headers });
 const offline = () => Response.json({ error: 'No pudimos confirmar la operación. Puedes volver a intentarlo en unos segundos.' }, { status: 503, headers });
 
@@ -12,7 +13,13 @@ export async function GET(request: Request) {
   try {
     const user = await getSessionAccount();
     if (!user) return signIn();
-    const code = new URL(request.url).searchParams.get('orden');
+    const params = new URL(request.url).searchParams;
+    const selection = params.get('seleccion');
+    if (selection !== null) {
+      if (!checkoutEvent.test(selection)) return Response.json({ error: 'Evento no disponible.' }, { status: 404, headers });
+      return Response.json({ expiresAt: await getSelectionWindow(user.id, selection) }, { headers });
+    }
+    const code = params.get('orden');
     if (code === null) return Response.json(await listOrders(String(user.id)), { headers });
     const order = codePattern.test(code) ? await readOrder(String(user.id), code) : null;
     return order ? Response.json(order, { headers }) : Response.json({ error: 'No encontramos esa orden.' }, { status: 404, headers });
@@ -27,11 +34,18 @@ export async function POST(request: Request) {
     const user = await getSessionAccount();
     if (!user) return signIn();
     const data = await request.json().catch(() => null);
-    if (data?.action === 'reserve' && typeof data.eventId === 'string' && /^otzo-demo-concierto-\d{3}$/.test(data.eventId)
+    if (data?.action === 'start-selection' && typeof data.eventId === 'string' && checkoutEvent.test(data.eventId)) {
+      const expiresAt = await startSelectionWindow(user.id, data.eventId);
+      return expiresAt ? Response.json({ expiresAt }, { headers })
+        : Response.json({ error: 'No se puede iniciar esta selección.' }, { status: 409, headers });
+    }
+    if (data?.action === 'reserve' && typeof data.eventId === 'string' && checkoutEvent.test(data.eventId)
       && typeof data.requestId === 'string' && uuidPattern.test(data.requestId)
       && Array.isArray(data.ids) && data.ids.length > 0 && data.ids.length <= 4
       && data.ids.every((id: unknown) => typeof id === 'string' && /^[1-9]\d{0,19}$/.test(id))) {
       const result = await reserveSeats(String(user.id), data.eventId, [...new Set<string>(data.ids)], data.requestId);
+      if (result.unavailableAccount) return signIn();
+      if (result.expired) return Response.json({ error: 'Tu tiempo de selección ha terminado.' }, { status: 410, headers });
       return Response.json(result, { status: result.code ? 201 : 409, headers });
     }
     if (data?.action === 'pay' && isDemoCardId(data.cardId) && typeof data.code === 'string' && codePattern.test(data.code)) {

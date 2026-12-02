@@ -1,9 +1,9 @@
 import 'server-only';
 
 import { randomUUID } from 'node:crypto';
-import type { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { getMongoDb } from '@/lib/mongodb';
-import { getTicketSql } from '@/lib/ticket-sql';
+import { getTicketSql, lockActiveUser, withTicketTransaction as transaction } from '@/lib/ticket-sql';
 import { seatAvailable } from '@/lib/seat-availability';
 import type { OrderStatus, PurchasedEvent, TicketOrder } from '@/lib/purchase-data';
 
@@ -17,20 +17,29 @@ interface OrderRow extends RowDataPacket {
   paid: string | null;
 }
 
-async function transaction<T>(operation: (db: PoolConnection) => Promise<T>) {
-  const db = await getTicketSql().getConnection();
-  try {
-    await db.query("SET SESSION time_zone = '+00:00'");
-    await db.beginTransaction();
-    const result = await operation(db);
-    await db.commit();
-    return result;
-  } catch (error) {
-    await db.rollback().catch(() => {});
-    throw error;
-  } finally {
-    db.release();
-  }
+export async function getSelectionWindow(user: number, eventId: string) {
+  const [rows] = await getTicketSql().execute<RowDataPacket[]>(
+    "SELECT TIMESTAMPDIFF(MICROSECOND, '1970-01-01 00:00:00', expires_at) / 1000 AS deadline FROM ticket_selection_windows WHERE user_id = ? AND event_id = ?",
+    [user, eventId],
+  );
+  return rows[0] ? Number(rows[0].deadline) : null;
+}
+
+export async function startSelectionWindow(user: number, eventId: string) {
+  return await transaction(async db => {
+    if (!await lockActiveUser(db, user)) return null;
+    const [rows] = await db.execute<RowDataPacket[]>('SELECT 1 FROM ticket_seats WHERE event_id = ? LIMIT 1', [eventId]);
+    if (!rows.length) return null;
+    await db.execute(
+      `INSERT INTO ticket_selection_windows (user_id, event_id, expires_at) VALUES (?, ?, UTC_TIMESTAMP(3) + INTERVAL 5 MINUTE)
+       ON DUPLICATE KEY UPDATE expires_at = IF(expires_at > UTC_TIMESTAMP(3), expires_at, VALUES(expires_at))`,
+      [user, eventId],
+    );
+    const [windows] = await db.execute<RowDataPacket[]>(
+      'SELECT UNIX_TIMESTAMP(expires_at) AS deadline FROM ticket_selection_windows WHERE user_id = ? AND event_id = ?', [user, eventId],
+    );
+    return Number(windows[0].deadline) * 1000;
+  });
 }
 
 const orderColumns = `CAST(order_id AS CHAR) AS id, order_code AS code, status, total_amount AS total,
@@ -42,6 +51,7 @@ export async function reserveSeats(user: string, eventId: string, ids: string[],
   const key = `demo:${user}:${requestId}`;
   try {
     return await transaction(async db => {
+      if (!await lockActiveUser(db, user)) return { code: null, rejected: ids, unavailableAccount: true };
       const [prior] = await db.execute<OrderRow[]>(`SELECT ${orderColumns} FROM ticket_orders WHERE idempotency_key = ?`, [key]);
       if (prior[0]) {
         return { code: prior[0].code, rejected: [] };
@@ -54,13 +64,18 @@ export async function reserveSeats(user: string, eventId: string, ids: string[],
       const selected = rows.filter(seat => Number(seat.available) === 1);
       const rejected = ids.filter(id => !selected.some(seat => seat.id === id));
       if (!selected.length) return { code: null, rejected };
+      const [windows] = await db.execute<RowDataPacket[]>(
+        'SELECT expires_at FROM ticket_selection_windows WHERE user_id = ? AND event_id = ? AND expires_at > UTC_TIMESTAMP(3)',
+        [user, eventId],
+      );
+      if (!windows[0]) return { code: null, rejected: [], expired: true };
 
       const code = `OT-${randomUUID()}`;
       const total = selected.reduce((sum, seat) => sum + Math.round(Number(seat.price) * 100), 0) / 100;
       await db.execute(
         `INSERT INTO ticket_orders (order_code, user_id, status, subtotal, total_amount, idempotency_key, hold_expires_at)
-         VALUES (?, ?, 'RESERVED', ?, ?, ?, UTC_TIMESTAMP(3) + INTERVAL 5 MINUTE)`,
-        [code, user, total, total, key],
+         VALUES (?, ?, 'RESERVED', ?, ?, ?, ?)`,
+        [code, user, total, total, key, windows[0].expires_at],
       );
       const [stored] = await db.execute<OrderRow[]>(`SELECT ${orderColumns} FROM ticket_orders WHERE order_code = ?`, [code]);
       const orderId = stored[0].id;
@@ -84,6 +99,7 @@ export async function reserveSeats(user: string, eventId: string, ids: string[],
 
 export async function completeOrder(user: string, code: string, action: 'approve' | 'decline') {
   return await transaction(async db => {
+    if (!await lockActiveUser(db, user)) return;
     const [rows] = await db.execute<OrderRow[]>(
       `SELECT ${orderColumns} FROM ticket_orders WHERE order_code = ? AND user_id = ? AND idempotency_key LIKE 'demo:%' FOR UPDATE`, [code, user],
     );

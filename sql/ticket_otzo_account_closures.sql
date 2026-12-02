@@ -1,0 +1,3 @@
+USE ticket_otzo;
+
+ALTER TABLE ticket_users ADD COLUMN IF NOT EXISTS closed_at DATETIME(3) DEFAULT NULL;

@@ -3,11 +3,12 @@
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { CircleCheck, Clock3, CreditCard, LockKeyhole } from 'lucide-react';
+import { CircleCheck, CreditCard, LockKeyhole } from 'lucide-react';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
 import { useToast } from '@/components/ticketotzo/Toasts';
 import { SeatSelection } from '@/components/ticketotzo/SeatSelection';
 import { CardFields } from '@/components/ticketotzo/CardFields';
+import { PurchaseCountdown, useCountdown } from '@/components/ticketotzo/PurchaseCountdown';
 import { demoCards, identifyDemoCard, isDemoCardId, type DemoCardId } from '@/lib/demo-cards';
 import { getEvent, money, invalidateCatalog } from '@/lib/ticket-data';
 import type { TicketOrder } from '@/lib/purchase-data';
@@ -33,7 +34,6 @@ function Payment({ code }: { code: string }) {
   const [savedCard, setSavedCard] = useState<DemoCardId | null>(null);
   const [useSaved, setUseSaved] = useState(true);
   const [message, setMessage] = useState('Consultando selección…');
-  const [seconds, setSeconds] = useState(0);
   const [busy, setBusy] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
 
@@ -76,13 +76,7 @@ function Payment({ code }: { code: string }) {
   }, [eventId]);
 
   const expiresAt = order?.expiresAt;
-  useEffect(() => {
-    if (!expiresAt) return;
-    const update = () => setSeconds(Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000)));
-    update();
-    const timer = window.setInterval(update, 500);
-    return () => window.clearInterval(timer);
-  }, [expiresAt]);
+  const seconds = useCountdown(expiresAt) ?? 0;
 
   const pendingTicket = order?.status === 'PAID' && !order.ticketsReady;
   useEffect(() => {
@@ -147,11 +141,11 @@ function Payment({ code }: { code: string }) {
     <Link href="/inicio" className="mt-4 block text-sm font-semibold text-[#75439a]">Volver al catálogo</Link>
   </div>;
 
-  const time = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
   const valid = order.status === 'RESERVED' || order.status === 'PAYMENT_RETRY';
   return <div className="purchase-enter">
     <p className="ticket-eyebrow">Compra · Paso 2 de 2</p>
     <h1 className="ticket-title">Completa tu compra</h1>
+    <PurchaseCountdown seconds={valid ? seconds : 0} label="Tiempo restante de tu apartado" />
     <form onSubmit={submit} className="admin-grid mt-6">
       <section className="ticket-card self-start p-5">
         <h2 className="mb-4 flex items-center gap-2 font-extrabold"><CreditCard size={19} aria-hidden /> Método de pago</h2>
@@ -173,8 +167,6 @@ function Payment({ code }: { code: string }) {
       <section className="ticket-card self-start overflow-hidden">
       {cover && <img src={cover} alt="" className="aspect-[3/1] w-full object-cover" />}
       <div className="p-5">
-      <p className="mb-3 flex items-center gap-2 text-sm font-bold"><Clock3 size={16} aria-hidden />
-        {valid && seconds ? `Tu apartado vence en ${time}` : 'El apartado ha vencido.'}</p>
       <h2 className="text-lg font-extrabold">{title || 'Tu selección'}</h2>
       <dl className="mt-5 space-y-2 border-y border-slate-100 py-4">
         {order.seats.map(seat => <div key={seat.id} className="flex justify-between text-sm">

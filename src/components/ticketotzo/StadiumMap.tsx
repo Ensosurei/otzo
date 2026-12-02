@@ -7,11 +7,12 @@ const colors: Record<string, string> = {
   grada: '#d0b5e1', vista: '#a986c4', cabecera: '#ba9ad2',
 };
 
-export function StadiumMap({ selected, prices, onSelect, live = false }: {
+export function StadiumMap({ selected, prices, onSelect, live = false, livePercents }: {
   selected?: string;
   prices?: ZonePrice[];
   onSelect?: (name: string) => void;
   live?: boolean;
+  livePercents?: ReadonlyMap<string, number>;
 }) {
   const title = useId();
   const pricesByName = new Map(prices?.map(item => [item.zone, item]));
@@ -24,11 +25,13 @@ export function StadiumMap({ selected, prices, onSelect, live = false }: {
         const interactive = !!(onSelect && price);
         const active = selected === section.name;
         const soldOut = price?.available === 0;
-        const partiallyAvailable = !!price?.capacity && !!price.available && price.available < price.capacity;
+        const estimated = livePercents?.get(section.name);
+        const partiallyAvailable = !!price?.capacity && !!price.available && (estimated !== undefined ? estimated < 100 : price.available < price.capacity);
         const neutral = prices !== undefined && !price;
         const fill = active ? '#75439a' : soldOut ? '#d7cedd' : neutral ? '#e6ddea' : partiallyAvailable ? '#ad85c9' : colors[section.group];
-        const label = price ? `${section.name}, ${money(price.amount)} MXN${live ? `, ${zoneAvailability(price)}` : ''}` : section.name;
-        const percent = live && price?.capacity ? `${Math.round(100 * (price.available ?? 0) / price.capacity)}%` : '';
+        const status = price ? estimated === undefined ? zoneAvailability(price) : `${estimated}% estimado` : '';
+        const label = price ? `${section.name}, ${money(price.amount)} MXN${live ? `, ${status}` : ''}` : section.name;
+        const percent = live && price?.capacity ? `${estimated ?? Math.round(100 * (price.available ?? 0) / price.capacity)}%` : '';
         const central = section.name === 'General B';
         return <g key={section.id} data-zone={section.name}
           role={interactive ? 'button' : undefined} tabIndex={interactive ? 0 : undefined}
