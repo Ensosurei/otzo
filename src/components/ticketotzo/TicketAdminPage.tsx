@@ -7,6 +7,7 @@ import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
 import { AdminEventFilters } from '@/components/ticketotzo/AdminEventFilters';
 import { AdminPagination } from '@/components/ticketotzo/AdminPagination';
 import { money } from '@/lib/ticket-data';
+import { ticketDateTime } from '@/lib/purchase-data';
 import { usePermisos } from '@/lib/permisos';
 import { adminPageSize, pageWindow } from '@/lib/pagination';
 import type { AdminEvent } from '@/lib/admin-event';
@@ -27,7 +28,8 @@ interface Operations {
   holdCounts?: Tally[];
   pagination?: ReturnType<typeof pageWindow>;
 }
-type EventSummary = Pick<AdminEvent, 'id' | 'title' | 'artist' | 'venue' | 'city' | 'image'> & { category?: AdminEvent['category'] };
+type EventSummary = Pick<AdminEvent, 'id' | 'title' | 'artist' | 'venue' | 'city' | 'image' | 'archived'>
+  & Partial<Pick<AdminEvent, 'category' | 'startsAt'>>;
 
 const statusLabels = {
   RESERVED: 'Apartada', PAYMENT_RETRY: 'Pago pendiente', PAID: 'Pagada', CANCELLED: 'Cancelada', EXPIRED: 'Expirada',
@@ -74,6 +76,7 @@ function EventCards({ events, stock, orders, holds, section }: {
             {event.category && <p className="ticket-eyebrow">{event.category}</p>}
             <h3 className="text-lg font-extrabold">{event.title}</h3>
             {event.artist && <p className="ticket-subtitle">{event.artist}</p>}
+            {event.startsAt && <p className="ticket-subtitle">{ticketDateTime(Date.parse(event.startsAt))}</p>}
           </div>
           <dl className="flex flex-wrap gap-x-5 gap-y-2 border-y border-slate-100 py-3">
             {counts.map(([label, value]) => <div key={label}>
@@ -183,12 +186,15 @@ export default function TicketAdminPage({ section, eventId }: { section: View; e
     return () => controller.abort();
   }, [allowed, cargado, refresh]);
 
-  const names = new Map(catalog.map(event => [event.id, event.title]));
+  const names = new Map(catalog.map(event => [
+    event.id, event.startsAt ? `${event.title} · ${ticketDateTime(Date.parse(event.startsAt))}` : event.title,
+  ]));
   const stock = new Map((data?.inventory ?? []).map(item => [item.eventId, item]));
   const orderCounts = new Map((data?.orderCounts ?? []).map(item => [item.eventId, item.total]));
   const holdCounts = new Map((data?.holdCounts ?? []).map(item => [item.eventId, item.total]));
-  const events = [...catalog];
-  const known = new Set(events.map(event => event.id));
+  const archived = new Set(catalog.filter(event => event.archived).map(event => event.id));
+  const events = catalog.filter(event => !event.archived || (section === 'orders' && Number(orderCounts.get(event.id) ?? 0) > 0));
+  const known = new Set(catalog.map(event => event.id));
   for (const id of new Set([...stock.keys(), ...orderCounts.keys(), ...holdCounts.keys()])) {
     if (!known.has(id)) events.push({ id, title: id, artist: '', venue: '', city: '', image: '' });
   }
@@ -214,7 +220,7 @@ export default function TicketAdminPage({ section, eventId }: { section: View; e
       {loading && !data && !zones && <p className="ticket-subtitle">Cargando datos…</p>}
       {section === 'inventory' && zones && <InventoryDetail rows={zones} />}
       {data && section === 'monitor' && <>
-        <StockMetrics stock={summarize(data.inventory ?? [])} />
+        <StockMetrics stock={summarize((data.inventory ?? []).filter(item => !archived.has(item.eventId)))} />
         <section className="mb-5">
           <h2 className="mb-3 font-extrabold">Inventario de asientos</h2>
           <EventCards events={events} stock={stock} orders={orderCounts} holds={holdCounts} section="monitor" />

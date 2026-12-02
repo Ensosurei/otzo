@@ -7,7 +7,7 @@ import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
 import { lockActiveUser, withTicketTransaction } from '@/lib/ticket-sql';
 
 export const sessionCookie = 'otzo_session';
-export const sessionSeconds = 8 * 60 * 60;
+export const sessionSeconds = 7 * 24 * 60 * 60;
 const accountFields = 'id, nombre, correo, username, rol, estado';
 const dummyHash = '$2b$10$abcdefghijklmnopqrstuudH/HN2fE7ESdsP0cOkvRJ2iKNoT8.C.';
 

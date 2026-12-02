@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CalendarDays, MapPin, Search, Ticket } from 'lucide-react';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
-import { getEvents, money, TicketEvent } from '@/lib/ticket-data';
+import { PurchaseEntry } from '@/components/ticketotzo/PurchaseEntry';
+import { getEvents, groupByConcert, money, TicketEvent } from '@/lib/ticket-data';
 
 const categories = ['Todos', 'Música', 'Teatro', 'Cultura'] as const;
 
@@ -25,6 +26,8 @@ export default function InicioPage() {
     const searchMatch = `${event.title} ${event.artist} ${event.city}`.toLowerCase().includes(query.toLowerCase().trim());
     return searchMatch && (category === 'Todos' || event.category === category) && (city === 'Todas las ciudades' || event.city === city) && (date === 'Cualquier fecha' || event.date === date);
   }), [events, query, category, city, date]);
+  const concerts = groupByConcert(filtered);
+  const allDates = groupByConcert(events);
 
   const cities = Array.from(new Set(events.map((event) => event.city)));
   const dates = Array.from(new Set(events.map((event) => event.date)));
@@ -66,13 +69,15 @@ export default function InicioPage() {
       <section>
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-extrabold">Eventos destacados</h2>
-          <span className="text-xs text-slate-500">{filtered.length} eventos</span>
+          <span className="text-xs text-slate-500">{concerts.size} {concerts.size === 1 ? 'evento' : 'eventos'}</span>
         </div>
         {loading ? <div className="ticket-card p-10 text-center text-sm text-slate-500">Cargando eventos…</div> : filtered.length ? <div className="concert-grid">
-          {filtered.map(event => {
-            const bookable = event.prices.filter(price => (price.available ?? 0) > 0);
+          {[...concerts].map(([id, dates]) => {
+            const event = dates[0];
+            const count = allDates.get(id)?.length ?? 1;
+            const bookable = dates.flatMap(date => date.prices.filter(price => (price.available ?? 0) > 0));
             const startingAt = bookable.length ? Math.min(...bookable.map(price => price.amount)) : null;
-            return <article className="ticket-card flex flex-col overflow-hidden" key={event.id}>
+            return <article className="ticket-card flex flex-col overflow-hidden" key={id}>
               {!event.catalogLimited && <img className="aspect-[16/9] w-full object-cover" src={event.image} alt="" />}
               <div className="flex flex-1 flex-col p-5">
                 <span className="ticket-eyebrow">{event.isDemo ? 'Concierto demo' : event.category}</span>
@@ -80,12 +85,12 @@ export default function InicioPage() {
                 <p className="text-sm text-slate-600">{event.artist}</p>
                 <div className="my-4 grid gap-2 text-xs text-slate-500">
                   <span className="flex items-center gap-2"><MapPin size={14} />{event.venue} · {event.city}</span>
-                  <span className="flex items-center gap-2"><CalendarDays size={14} />{event.date}</span>
+                  <span className="flex items-center gap-2"><CalendarDays size={14} />{dates.length > 1 ? `${dates.length} funciones` : event.date}</span>
                 </div>
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                   <span className="text-xs font-semibold">{event.inventoryUnavailable ? 'Disponibilidad por confirmar' : startingAt === null ? 'Sin disponibilidad' : `Desde ${money(startingAt)} MXN`}</span>
-                  {event.catalogLimited && !event.inventoryUnavailable && startingAt !== null
-                    ? <Link className="ticket-button" href={`/checkout?${new URLSearchParams({ evento: event.id })}`}>Elegir asientos <Ticket size={15} /></Link>
+                  {count === 1 && event.catalogLimited && !event.inventoryUnavailable && startingAt !== null
+                    ? <PurchaseEntry eventId={event.id} direct />
                     : <Link className="ticket-button" href={`/eventos/${event.id}`}>Ver evento <Ticket size={15} /></Link>}
                 </div>
               </div>

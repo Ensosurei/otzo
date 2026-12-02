@@ -17,7 +17,8 @@ export async function GET(request: Request) {
       [event, zone],
     );
     return Response.json(rows.map(row => ({
-      id: row.id, label: `${row.rowLabel}${row.number}`, amount: Number(row.price), available: Number(row.available) === 1,
+      id: row.id, label: `${row.rowLabel}${row.number}`, rowLabel: row.rowLabel, number: row.number,
+      amount: Number(row.price), available: Number(row.available) === 1,
     })), { headers: { 'Cache-Control': 'no-store' } });
   } catch {
     return Response.json({ error: 'Inventario temporalmente no disponible.' }, { status: 503 });
