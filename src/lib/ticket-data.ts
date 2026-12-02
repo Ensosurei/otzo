@@ -1,5 +1,3 @@
-import { fetchTiDB } from '@/lib/tidb-client';
-
 export type EventCategory = 'Música' | 'Teatro' | 'Cultura';
 
 export interface TicketEvent {
@@ -71,10 +69,10 @@ export const sampleEvents: TicketEvent[] = [
 export async function getEvents(): Promise<TicketEvent[]> {
   let events = sampleEvents;
   try {
-    const response = await fetchTiDB<TicketEvent[]>('/eventos');
-    if (Array.isArray(response) && response.length) events = response;
+    const response = await fetch('/api/events', { cache: 'no-store' });
+    if (response.ok) events = await response.json() as TicketEvent[];
   } catch {
-    // The current TiDB API does not expose event routes yet; use the Figma example data.
+    // Use the example catalog when the live catalog is unavailable.
   }
   if (typeof window !== 'undefined') {
     const edits = JSON.parse(localStorage.getItem('ticket_otso_event_edits') || '{}') as Record<string, Partial<TicketEvent>>;
