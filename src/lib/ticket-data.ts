@@ -80,4 +80,4 @@ export async function getEvent(id: string): Promise<TicketEvent | null> {
 }
 
 export const money = (amount: number) =>
-  new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(amount);
+  new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount);

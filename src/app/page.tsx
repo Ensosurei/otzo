@@ -30,7 +30,7 @@ export default function LoginPage() {
       const account: LoginUser = result;
       localStorage.setItem('usuario_otzo', JSON.stringify(account));
       const next = new URLSearchParams(window.location.search).get('continuar');
-      const safeDestination = next?.startsWith('/asientos?') ? next : null;
+      const safeDestination = next && /^\/(asientos|checkout)\?/.test(next) ? next : null;
       router.push(account.rol === 'Administrador' || account.rol === 'Auditor' ? '/admin/monitoreo' : safeDestination ?? '/inicio');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No pudimos conectar con el servicio. Intenta de nuevo.');

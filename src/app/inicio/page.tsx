@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CalendarDays, MapPin, Search, Ticket } from 'lucide-react';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
-import { getEvents, money, preferredZone, TicketEvent } from '@/lib/ticket-data';
+import { getEvents, money, TicketEvent } from '@/lib/ticket-data';
 
 const categories = ['Todos', 'Música', 'Teatro', 'Cultura'] as const;
 
@@ -39,8 +39,8 @@ export default function InicioPage() {
 
       <section className="mb-7 grid gap-3">
         <label className="relative block">
-          <Search size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input className="ticket-input pl-11" aria-label="Buscar eventos" placeholder="Busca por artista o ciudad" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Search size={17} aria-hidden className="control-icon" />
+          <input className="ticket-input control-with-icon" aria-label="Buscar eventos" placeholder="Busca por artista o ciudad" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="category-tabs" role="group" aria-label="Categoría de evento">
@@ -48,14 +48,14 @@ export default function InicioPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <label className="relative">
-              <MapPin size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <select className="ticket-select min-w-44 pl-9" value={city} onChange={(e) => setCity(e.target.value)} aria-label="Ciudad">
+              <MapPin size={15} aria-hidden className="control-icon" />
+              <select className="ticket-select control-with-icon min-w-44" value={city} onChange={(e) => setCity(e.target.value)} aria-label="Ciudad">
                 <option>Todas las ciudades</option>{cities.map((value) => <option key={value}>{value}</option>)}
               </select>
             </label>
             <label className="relative">
-              <CalendarDays size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <select className="ticket-select min-w-36 pl-9" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Fecha">
+              <CalendarDays size={15} aria-hidden className="control-icon" />
+              <select className="ticket-select control-with-icon min-w-36" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Fecha">
                 <option>Cualquier fecha</option>{dates.map((value) => <option key={value}>{value}</option>)}
               </select>
             </label>
@@ -85,7 +85,7 @@ export default function InicioPage() {
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                   <span className="text-xs font-semibold">{event.inventoryUnavailable ? 'Disponibilidad por confirmar' : startingAt === null ? 'Sin disponibilidad' : `Desde ${money(startingAt)} MXN`}</span>
                   {event.catalogLimited && !event.inventoryUnavailable && startingAt !== null
-                    ? <Link className="ticket-button" href={`/asientos?${new URLSearchParams({ evento: event.id, zona: preferredZone(event.prices) })}`}>Elegir asientos <Ticket size={15} /></Link>
+                    ? <Link className="ticket-button" href={`/checkout?${new URLSearchParams({ evento: event.id })}`}>Elegir asientos <Ticket size={15} /></Link>
                     : <Link className="ticket-button" href={`/eventos/${event.id}`}>Ver evento <Ticket size={15} /></Link>}
                 </div>
               </div>
@@ -94,10 +94,6 @@ export default function InicioPage() {
         </div> : <div className="ticket-card p-10 text-center text-sm text-slate-500">{failed ? 'El catálogo no está disponible en este momento.' : 'No encontramos eventos con esos filtros.'}</div>}
       </section>
 
-      <section className="mt-10 rounded-2xl bg-[#75439a] px-6 py-7 text-white sm:flex sm:items-center sm:justify-between">
-        <div><p className="text-sm font-bold">¿Organizas un evento?</p><p className="mt-1 text-xs text-white/75">Consulta el panel de administración de Ticket OTZO.</p></div>
-        <Link href="/admin/monitoreo" className="mt-4 inline-flex rounded-lg border border-white/30 px-4 py-2 text-xs font-bold hover:bg-white/10 sm:mt-0">Panel de administración</Link>
-      </section>
     </TicketFrame>
   );
 }

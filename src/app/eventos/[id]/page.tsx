@@ -33,7 +33,6 @@ export default function EventDetailPage() {
     <p className="py-10 text-center text-sm text-slate-500">{loaded ? 'Evento no disponible.' : 'Cargando evento…'}</p>
     {loaded && <Link className="ticket-button secondary" href="/inicio">Volver al catálogo</Link>}
   </TicketFrame>;
-  const selected = event.prices.find(item => item.zone === zone);
 
   return <TicketFrame>
     <Link href="/inicio" className="mb-5 inline-flex items-center gap-2 text-xs font-bold text-slate-500 hover:text-[#75439a]"><ArrowLeft size={15} /> Volver a eventos</Link>
@@ -66,8 +65,8 @@ export default function EventDetailPage() {
         <div className="flex items-center justify-between"><h3 className="font-extrabold">Precios por zona</h3><span className="text-[10px] text-slate-500">MXN por boleto</span></div>
         <ZonePicker prices={event.prices} selected={zone} onSelect={setZone} />
         {event.inventoryUnavailable && <p className="mt-3 text-sm" role="status">No podemos consultar los asientos ahora. Intenta de nuevo en unos minutos.</p>}
-        <button className="ticket-button mt-4 w-full" disabled={event.inventoryUnavailable || !selected || (selected.available ?? 0) < 1} onClick={() => {
-          if (selected) router.push(`/${event.catalogLimited ? 'asientos' : 'fila'}?${new URLSearchParams({ evento: event.id, zona: selected.zone })}`);
+        <button className="ticket-button mt-4 w-full" disabled={event.inventoryUnavailable || event.available < 1} onClick={() => {
+          router.push(`/${event.catalogLimited ? 'checkout' : 'fila'}?${new URLSearchParams({ evento: event.id })}`);
         }}>{event.catalogLimited ? 'Elegir asientos' : 'Entrar a la fila'} <Ticket size={15} /></button>
       </section>
     </div>

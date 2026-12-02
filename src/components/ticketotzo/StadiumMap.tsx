@@ -7,10 +7,11 @@ const colors: Record<string, string> = {
   grada: '#d0b5e1', vista: '#a986c4', cabecera: '#ba9ad2',
 };
 
-export function StadiumMap({ selected, prices, onSelect }: {
+export function StadiumMap({ selected, prices, onSelect, live = false }: {
   selected?: string;
   prices?: ZonePrice[];
   onSelect?: (name: string) => void;
+  live?: boolean;
 }) {
   const title = useId();
   const pricesByName = new Map(prices?.map(item => [item.zone, item]));
@@ -26,7 +27,9 @@ export function StadiumMap({ selected, prices, onSelect }: {
         const partiallyAvailable = !!price?.capacity && !!price.available && price.available < price.capacity;
         const neutral = prices !== undefined && !price;
         const fill = active ? '#75439a' : soldOut ? '#d7cedd' : neutral ? '#e6ddea' : partiallyAvailable ? '#ad85c9' : colors[section.group];
-        const label = price ? `${section.name}, ${money(price.amount)} MXN, ${zoneAvailability(price)}` : section.name;
+        const label = price ? `${section.name}, ${money(price.amount)} MXN${live ? `, ${zoneAvailability(price)}` : ''}` : section.name;
+        const percent = live && price?.capacity ? `${Math.round(100 * (price.available ?? 0) / price.capacity)}%` : '';
+        const central = section.name === 'General B';
         return <g key={section.id} data-zone={section.name}
           role={interactive ? 'button' : undefined} tabIndex={interactive ? 0 : undefined}
           aria-label={interactive ? label : undefined} aria-pressed={interactive ? active : undefined}
@@ -39,10 +42,13 @@ export function StadiumMap({ selected, prices, onSelect }: {
           } : undefined}>
           <title>{label}</title>
           <path d={section.path} fill={fill} stroke="#fff" strokeWidth="1.2" />
-          <text x={section.x} y={section.y} textAnchor="middle" dominantBaseline="central" fontWeight="700"
+          <text x={section.x} y={section.y - (percent ? central ? 13 : 4 : 0)} textAnchor="middle" dominantBaseline="central" fontWeight="700"
             fontSize={section.label === 'GENERAL B' ? '14' : '7.2'} fill={active ? 'white' : '#321b46'} pointerEvents="none">
             {section.label}
           </text>
+          {percent && <text className="zone-percentage" key={percent} x={section.x} y={section.y + (central ? 10 : 4)}
+            textAnchor="middle" dominantBaseline="central" fontSize={central ? '21' : '6.7'} fontWeight="800"
+            fill={active ? 'white' : '#321b46'} pointerEvents="none">{percent}</text>}
         </g>;
       })}
       <path d="M122 352H298V365H260V390H160V365H122Z" fill="#533073" />

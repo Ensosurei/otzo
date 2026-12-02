@@ -5,7 +5,7 @@ import type { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/prom
 import { getMongoDb } from '@/lib/mongodb';
 import { getTicketSql } from '@/lib/ticket-sql';
 import { seatAvailable } from '@/lib/seat-availability';
-import type { OrderStatus, TicketOrder } from '@/lib/purchase-data';
+import type { OrderStatus, PurchasedEvent, TicketOrder } from '@/lib/purchase-data';
 
 interface OrderRow extends RowDataPacket {
   id: string;
@@ -38,7 +38,7 @@ const orderColumns = `CAST(order_id AS CHAR) AS id, order_code AS code, status, 
   COALESCE(payment_grace_until, hold_expires_at) <= UTC_TIMESTAMP(3) AS expired,
   UNIX_TIMESTAMP(paid_at) AS paid`;
 
-export async function reserveSeats(user: string, eventId: string, zone: string, ids: string[], requestId: string) {
+export async function reserveSeats(user: string, eventId: string, ids: string[], requestId: string) {
   const key = `demo:${user}:${requestId}`;
   try {
     return await transaction(async db => {
@@ -48,8 +48,8 @@ export async function reserveSeats(user: string, eventId: string, zone: string, 
       }
       const [rows] = await db.query<RowDataPacket[]>(
         `SELECT CAST(seat_id AS CHAR) AS id, price_amount AS price, ${seatAvailable} AS available
-         FROM ticket_seats WHERE event_id = ? AND zone_name = ? AND seat_id IN (?) ORDER BY seat_id FOR UPDATE`,
-        [eventId, zone, ids],
+         FROM ticket_seats WHERE event_id = ? AND seat_id IN (?) ORDER BY seat_id FOR UPDATE`,
+        [eventId, ids],
       );
       const selected = rows.filter(seat => Number(seat.available) === 1);
       const rejected = ids.filter(id => !selected.some(seat => seat.id === id));
@@ -169,7 +169,7 @@ export async function readOrder(user: string, code: string): Promise<TicketOrder
   const expired = Number(order.expired) === 1 && ['RESERVED', 'PAYMENT_RETRY'].includes(order.status);
   return {
     code, eventId: items[0].eventId, status: expired ? 'EXPIRED' : order.status, expiresAt: Number(order.expires) * 1000,
-    total: Number(order.total), ticketsReady,
+    total: Number(order.total), ticketsReady, purchasedAt: order.paid ? Number(order.paid) * 1000 : null,
     seats: items.map(item => ({ id: item.id, label: item.label, zone: item.zone, amount: Number(item.amount) })),
   };
 }
@@ -178,5 +178,27 @@ export async function listOrders(user: string) {
   const [rows] = await getTicketSql().execute<OrderRow[]>(
     "SELECT order_code AS code FROM ticket_orders WHERE user_id = ? AND status = 'PAID' AND idempotency_key LIKE 'demo:%' ORDER BY paid_at DESC LIMIT 20", [user],
   );
-  return (await Promise.all(rows.map(row => readOrder(user, row.code)))).filter(order => order !== null);
+  const orders = (await Promise.all(rows.map(row => readOrder(user, row.code)))).filter(order => order !== null);
+  if (!orders.length) return orders;
+  try {
+    const db = await getMongoDb();
+    const events = await db.collection<{
+      _id: string; title: string; artists?: { name: string }[]; startsAt?: Date; venueId?: string; images?: { url: string }[];
+    }>('events').find({ _id: { $in: [...new Set(orders.map(order => order.eventId))] } }).toArray();
+    const venues = await db.collection<{ _id: string; name: string; address?: { city?: string } }>('venues')
+      .find({ _id: { $in: events.flatMap(event => event.venueId ? [event.venueId] : []) } }).toArray();
+    const byVenue = new Map(venues.map(venue => [venue._id, venue]));
+    const byEvent = new Map<string, PurchasedEvent>();
+    for (const event of events) {
+      const venue = event.venueId ? byVenue.get(event.venueId) : undefined;
+      const stamp = event.startsAt ? new Date(event.startsAt).getTime() : NaN;
+      byEvent.set(event._id, {
+        title: event.title, artist: event.artists?.map(item => item.name).join(', ') ?? '', image: event.images?.[0]?.url ?? '',
+        venue: venue?.name ?? '', city: venue?.address?.city ?? '', startsAt: Number.isFinite(stamp) ? stamp : null,
+      });
+    }
+    return orders.map(order => ({ ...order, event: byEvent.get(order.eventId) }));
+  } catch {
+    return orders;
+  }
 }

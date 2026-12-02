@@ -70,6 +70,29 @@ body:has(.ticket-header) .theme-fallback { display:none; }
 .ticket-subtitle { color:var(--ticket-muted); font-size:14px; line-height:1.6; }
 .ticket-card { border:1px solid var(--ticket-line); border-radius:14px; background:#fff; box-shadow:0 3px 8px #17203312; }
 .ticket-input,.ticket-select { width:100%; min-height:44px; padding:11px 13px; color:var(--ticket-ink); border:1px solid var(--ticket-line); border-radius:9px; background:#fafbfc; outline:none; font:inherit; font-size:13px; }
+.ticket-input.control-with-icon,.ticket-select.control-with-icon { padding-inline-start:40px; }
+.ticket-select.control-with-icon { padding-inline-end:28px; }
+.control-icon { position:absolute; inset-inline-start:14px; top:50%; transform:translateY(-50%); color:var(--ticket-muted); pointer-events:none; z-index:1; }
+.ticket-button > svg,.icon-button > svg { flex-shrink:0; }
+.queue-meter { height:9px; border-radius:999px; background:var(--ticket-line); overflow:hidden; }
+.queue-meter span { display:block; height:100%; background:linear-gradient(90deg,#75439a,#c68ce7); border-radius:inherit; transition:width .42s ease; }
+.purchase-enter { animation:purchase-enter .38s cubic-bezier(.2,.72,.28,1) both; }
+.purchase-check { color:var(--ticket-green); animation:purchase-check .65s cubic-bezier(.2,.9,.4,1.15) both; }
+.zone-percentage { animation:zone-update .32s ease-out both; }
+.stadium-zone path { transition:fill .28s ease,stroke .2s ease; }
+.seat-option { display:inline-flex; align-items:center; gap:8px; padding:9px 12px; border:1px solid var(--ticket-line); border-radius:10px; font-size:13px; background:var(--ticket-surface); transition:transform .18s ease,background .18s ease; cursor:pointer; }
+.seat-option:hover:not(:disabled) { transform:translateY(-2px); }
+.seat-option[aria-pressed="true"] { background:#75439a; color:white; border-color:#75439a; }
+.seat-option:disabled { opacity:.47; cursor:not-allowed; }
+.receipt-card { display:grid; grid-template-columns:minmax(180px,30%) 1fr; }
+.receipt-cover { display:grid; place-items:center; min-height:160px; background:var(--ticket-purple-soft); color:var(--ticket-purple); }
+.receipt-cover img { width:100%; height:100%; max-height:310px; object-fit:cover; }
+.profile-icon { display:grid; place-items:center; width:48px; height:48px; border-radius:14px; background:var(--ticket-purple-soft); color:var(--ticket-purple); }
+@keyframes purchase-enter { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+@keyframes purchase-check { from { opacity:0; transform:scale(.65); } to { opacity:1; transform:scale(1); } }
+@keyframes zone-update { from { opacity:.4; } to { opacity:1; } }
+@media (max-width:590px) { .receipt-card { grid-template-columns:1fr; } .receipt-cover img { aspect-ratio:2; height:auto; } }
+@media (prefers-reduced-motion:reduce) { .purchase-enter,.purchase-check,.zone-percentage { animation:none; } .queue-meter span,.stadium-zone path,.seat-option { transition:none; } .seat-option:hover:not(:disabled) { transform:none; } }
 .ticket-input:focus,.ticket-select:focus { border-color:var(--ticket-purple); box-shadow:0 0 0 3px #75439a1a; }
 .ticket-label { display:block; margin-bottom:7px; color:#3b4554; font-size:12px; font-weight:700; }
 .ticket-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:42px; padding:0 18px; color:#fff; border:0; border-radius:9px; background:var(--ticket-purple); font:inherit; font-size:13px; font-weight:700; text-decoration:none; cursor:pointer; transition:background .15s,transform .15s; }

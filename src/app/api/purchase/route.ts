@@ -1,5 +1,6 @@
 import { getSessionAccount } from '@/lib/auth-session';
 import { completeOrder, listOrders, readOrder, reserveSeats } from '@/lib/ticket-purchase';
+import { demoCards, isDemoCardId } from '@/lib/demo-cards';
 
 const headers = { 'Cache-Control': 'no-store' };
 const codePattern = /^OT-[a-f0-9-]{36}$/i;
@@ -27,15 +28,14 @@ export async function POST(request: Request) {
     if (!user) return signIn();
     const data = await request.json().catch(() => null);
     if (data?.action === 'reserve' && typeof data.eventId === 'string' && /^otzo-demo-concierto-\d{3}$/.test(data.eventId)
-      && typeof data.zone === 'string' && data.zone.length > 0 && data.zone.length <= 100
       && typeof data.requestId === 'string' && uuidPattern.test(data.requestId)
       && Array.isArray(data.ids) && data.ids.length > 0 && data.ids.length <= 4
       && data.ids.every((id: unknown) => typeof id === 'string' && /^[1-9]\d{0,19}$/.test(id))) {
-      const result = await reserveSeats(String(user.id), data.eventId, data.zone, [...new Set<string>(data.ids)], data.requestId);
+      const result = await reserveSeats(String(user.id), data.eventId, [...new Set<string>(data.ids)], data.requestId);
       return Response.json(result, { status: result.code ? 201 : 409, headers });
     }
-    if ((data?.action === 'approve' || data?.action === 'decline') && typeof data.code === 'string' && codePattern.test(data.code)) {
-      await completeOrder(String(user.id), data.code, data.action);
+    if (data?.action === 'pay' && isDemoCardId(data.cardId) && typeof data.code === 'string' && codePattern.test(data.code)) {
+      await completeOrder(String(user.id), data.code, demoCards[data.cardId].result);
       const order = await readOrder(String(user.id), data.code);
       if (order) return Response.json(order, { headers });
     }
