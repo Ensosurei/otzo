@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { CircleCheck, CreditCard, LockKeyhole } from 'lucide-react';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
@@ -27,6 +27,7 @@ function CheckoutSteps() {
 }
 
 function Payment({ code }: { code: string }) {
+  const router = useRouter();
   const notify = useToast();
   const [order, setOrder] = useState<TicketOrder | null>(null);
   const [title, setTitle] = useState('');
@@ -108,6 +109,7 @@ function Payment({ code }: { code: string }) {
       if (result.status === 'PAID') {
         invalidateCatalog();
         notify('success', 'Compra confirmada.');
+        window.setTimeout(() => router.replace(`/boletos?orden=${encodeURIComponent(result.code)}`), 900);
       } else if (result.status === 'PAYMENT_RETRY') {
         paymentForm.reset();
         setUseSaved(false);

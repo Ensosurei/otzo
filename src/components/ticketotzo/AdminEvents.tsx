@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Plus, Save, X } from 'lucide-react';
+import { Plus, Save, Trash2, X } from 'lucide-react';
 import { StadiumMap } from '@/components/ticketotzo/StadiumMap';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
 import { ZonePicker } from '@/components/ticketotzo/ZonePicker';
@@ -63,6 +63,10 @@ export default function AdminEvents() {
   const [checkingCover, setCheckingCover] = useState(false);
   const [verifiedCover, setVerifiedCover] = useState<{ input: string; url: string } | null>(null);
   const [brokenCover, setBrokenCover] = useState('');
+  const [initialZone, setInitialZone] = useState('General');
+  const [initialCapacity, setInitialCapacity] = useState('100');
+  const [initialPrice, setInitialPrice] = useState('500');
+  const [capacityZone, setCapacityZone] = useState('');
   const savedImage = events.find(event => event.id === draft.id)?.image ?? '';
   const savedLink = savedImage ? parseCoverLink(savedImage) : null;
   const currentCover = verifiedCover?.input === draft.image ? verifiedCover.url : savedLink?.kind === 'image' ? savedLink.url : '';
@@ -102,6 +106,7 @@ export default function AdminEvents() {
     setDraft(eventDraft(event));
     setTab('Eventos');
     setPriceZone('');
+    setCapacityZone('');
     setEditorOpen(true);
     setVerifiedCover(null);
   }
@@ -117,7 +122,7 @@ export default function AdminEvents() {
         notify('error', result.error || 'No pudimos guardar los cambios.');
         return;
       }
-      notify('success', data.action === 'price' ? 'Tarifa actualizada.' : 'Cambios guardados.');
+      notify('success', data.action === 'price' ? 'Tarifa actualizada.' : data.action === 'capacity' ? 'Capacidad actualizada.' : 'Cambios guardados.');
       invalidateCatalog();
       await refresh(result.id);
     } catch {
@@ -167,7 +172,8 @@ export default function AdminEvents() {
     try {
       const input = draft.image.trim();
       const image = input && (input !== savedImage || savedLink?.kind === 'album') ? await checkCover(draft.image) : input;
-      await save({ ...draft, image, startsAt: new Date(draft.startsAt).toISOString(), action: 'event' });
+      await save({ ...draft, image, startsAt: new Date(draft.startsAt).toISOString(), action: 'event',
+        initialInventory: draft.id ? undefined : { zone: initialZone.trim(), capacity: Number(initialCapacity), amount: Number(initialPrice) } });
     } catch (error) {
       showCoverError(error);
     }
@@ -184,7 +190,7 @@ export default function AdminEvents() {
         <h2 className="mb-3 font-extrabold" id="admin-catalog">Eventos del catálogo</h2>
         <AdminEventFilters events={events}>{filtered =>
           <div className="concert-grid">
-            {filtered.map(event => <article className="ticket-card flex flex-col overflow-hidden" key={event.id}>
+                  {filtered.map(event => <article className="ticket-card flex flex-col overflow-hidden" key={event.id}>
               <img className="aspect-[16/9] w-full object-cover" src={event.image || fallbackEventImage} alt="" />
               <div className="flex flex-1 flex-col p-4">
                 <h3 className="font-extrabold">{event.title}</h3>
@@ -219,6 +225,7 @@ export default function AdminEvents() {
                 const item = events.find(value => value.id === event.target.value);
                 setDraft(item ? eventDraft(item) : blankEvent);
                 setPriceZone('');
+                setCapacityZone('');
               }}>
                 {!draft.id && <option value="">{esAdmin ? 'Nuevo evento' : 'Sin eventos'}</option>}
                 {events.map(event => <option value={event.id} key={event.id}>{event.title}</option>)}
@@ -240,6 +247,40 @@ export default function AdminEvents() {
                       {esAdmin && <button type="submit" className="ticket-button" disabled={saving || selectedPrice.available === 0}>Guardar tarifa</button>}
                     </form>}
                   </>}
+              </div>
+            ) : tab === 'Recintos' && draft.id ? (
+              <div className="grid gap-4">
+                <h2 className="font-extrabold">Capacidad del recinto</h2>
+                {draft.prices?.length ? <>
+                  <label><span className="ticket-label">Zona</span><select className="ticket-select" value={capacityZone || draft.prices[0].zone}
+                    onChange={event => setCapacityZone(event.target.value)}>
+                    {draft.prices.map(item => <option key={item.zone} value={item.zone}>{item.zone}</option>)}
+                  </select></label>
+                  {(() => {
+                    const item = draft.prices?.find(price => price.zone === (capacityZone || draft.prices?.[0]?.zone));
+                    if (!item) return null;
+                    return <form className="grid gap-3" onSubmit={event => {
+                      event.preventDefault();
+                      const target = Number(new FormData(event.currentTarget).get('capacity'));
+                      void save({ action: 'capacity', id: draft.id, zone: item.zone, capacity: target });
+                    }}>
+                      <p className="text-sm text-slate-600">Actualmente: {item.capacity} lugares; {item.available} disponibles. Los boletos vendidos y apartados activos se conservan.</p>
+                      <label><span className="ticket-label">Nueva capacidad total</span>
+                        <input className="ticket-input" name="capacity" type="number" min={item.capacity - item.available} max="10000" step="1" defaultValue={item.capacity} required />
+                      </label>
+                      {esAdmin && <button className="ticket-button" type="submit" disabled={saving}>Guardar capacidad</button>}
+                    </form>;
+                  })()}
+                </> : <p className="text-sm">Este evento todavía no tiene inventario.</p>}
+                <p className="text-xs text-slate-500">El recinto y la ciudad se editan en la pestaña Eventos.</p>
+              </div>
+            ) : tab === 'Recintos' ? (
+              <div className="grid gap-4">
+                <h2 className="font-extrabold">Recinto e inventario inicial</h2>
+                <label><span className="ticket-label">Zona de boletos</span><input className="ticket-input" value={initialZone} maxLength={100} disabled={!esAdmin || saving} onChange={event => setInitialZone(event.target.value)} required /></label>
+                <label><span className="ticket-label">Asientos disponibles</span><input className="ticket-input" type="number" min="1" max="10000" value={initialCapacity} disabled={!esAdmin || saving} onChange={event => setInitialCapacity(event.target.value)} required /></label>
+                <label><span className="ticket-label">Precio inicial por boleto (MXN)</span><input className="ticket-input" type="number" min="0" max="99999999.99" step="0.01" value={initialPrice} disabled={!esAdmin || saving} onChange={event => setInitialPrice(event.target.value)} required /></label>
+                <p className="text-xs text-slate-500">Se crea una zona general con asientos numerados. Después podrás cambiar tarifa y capacidad.</p>
               </div>
             ) : <form className="grid gap-4" onSubmit={submit}>
               <fieldset className="grid gap-4" disabled={!esAdmin || saving || checkingCover}>
@@ -272,6 +313,20 @@ export default function AdminEvents() {
                 <Save size={15} /> {checkingCover ? 'Comprobando imagen…' : saving ? 'Guardando…' : draft.id ? 'Guardar cambios' : 'Publicar evento'}
               </button>}
             </form>}
+            {esAdmin && draft.id && tab === 'Eventos' && <button type="button" className="ticket-button secondary mt-4 text-red-700"
+              disabled={saving || checkingCover} onClick={async () => {
+                if (!window.confirm(`¿Dar de baja “${draft.title}” del catálogo?`)) return;
+                setSaving(true);
+                try {
+                  const response = await fetch('/api/admin/events', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: draft.id }) });
+                  const result = await response.json();
+                  if (!response.ok) throw new Error(result.error || 'No se pudo dar de baja el evento.');
+                  notify('success', 'Evento dado de baja del catálogo.');
+                  setEditorOpen(false);
+                  await refresh();
+                } catch (error) { notify('error', error instanceof Error ? error.message : 'No se pudo dar de baja el evento.'); }
+                finally { setSaving(false); }
+              }}><Trash2 size={15} /> Dar de baja evento</button>}
           </section>
           <aside className="ticket-card self-start p-5">
             <h2 className="font-extrabold">Imagen del evento</h2>

@@ -43,7 +43,7 @@ export async function GET(request: Request) {
     const db = await getMongoDb();
     const summary = new URL(request.url).searchParams.get('resumen') === '1';
     const [events, venues, inventory] = await Promise.all([
-      db.collection<EventDoc>('events').find({}).sort({ startsAt: 1 }).toArray(),
+      db.collection<EventDoc>('events').find({ status: { $ne: 'cancelled' } }).sort({ startsAt: 1 }).toArray(),
       db.collection<VenueDoc>('venues').find({}).toArray(),
       summary ? Promise.resolve(null) : getTicketSql().query<RowDataPacket[]>(
         `SELECT event_id, zone_name, COALESCE(MIN(CASE WHEN ${seatAvailable} THEN price_amount END), MIN(price_amount)) AS price, SUM(${seatAvailable}) AS available,
@@ -106,6 +106,53 @@ export async function POST(request: Request) {
       );
       return result.affectedRows ? Response.json({ id }) : Response.json({ error: 'No hay asientos disponibles en esta zona.' }, { status: 409 });
     }
+    if (action === 'capacity') {
+      const zone = field(payload, 'zone', 100);
+      const target = payload.capacity;
+      if (!validId.test(id) || !zone || typeof target !== 'number' || !Number.isInteger(target) || target < 1 || target > 10000) return invalid();
+      const sql = getTicketSql();
+      const connection = await sql.getConnection();
+      try {
+        await connection.beginTransaction();
+        const [rows] = await connection.execute<RowDataPacket[]>(
+          `SELECT seat_id, row_label, seat_number, status, hold_expires_at, payment_grace_until,
+           (status = 'SOLD' OR (status = 'HELD' AND COALESCE(payment_grace_until, hold_expires_at) > UTC_TIMESTAMP(3))) AS protected
+           FROM ticket_seats WHERE event_id = ? AND zone_name = ? ORDER BY seat_id FOR UPDATE`, [id, zone],
+        );
+        if (!rows.length) { await connection.rollback(); return Response.json({ error: 'No hay asientos registrados para esa zona.' }, { status: 404 }); }
+        const protectedCount = rows.filter(row => Number(row.protected) === 1).length;
+        if (target < protectedCount) { await connection.rollback(); return Response.json({ error: `La capacidad no puede ser menor a ${protectedCount}: incluye boletos vendidos y apartados activos.` }, { status: 409 }); }
+        if (target > rows.length) {
+          const used = new Set(rows.filter(row => row.row_label === 'A').map(row => String(row.seat_number)));
+          const additions: string[][] = [];
+          for (let number = 1; additions.length < target - rows.length; number++) {
+            const label = String(number);
+            if (used.has(label)) continue;
+            used.add(label);
+            additions.push([zone, label]);
+          }
+          const [meta] = await connection.execute<RowDataPacket[]>('SELECT venue_id, section_id, price_amount FROM ticket_seats WHERE event_id = ? AND zone_name = ? LIMIT 1', [id, zone]);
+          const args = additions.map(row => [id, meta[0]?.venue_id ?? null, meta[0]?.section_id ?? `zona-${id}`, row[0], 'A', row[1], Number(meta[0]?.price_amount ?? 0)]);
+          await connection.query('INSERT INTO ticket_seats (event_id, venue_id, section_id, zone_name, row_label, seat_number, price_amount) VALUES ?', [args]);
+        } else if (target < rows.length) {
+          const [candidates] = await connection.execute<RowDataPacket[]>(
+            `SELECT s.seat_id FROM ticket_seats s LEFT JOIN ticket_order_items i ON i.seat_id = s.seat_id
+             WHERE s.event_id = ? AND s.zone_name = ? AND ${seatAvailable} AND i.seat_id IS NULL
+             ORDER BY s.seat_id DESC LIMIT ? FOR UPDATE`, [id, zone, rows.length - target],
+          );
+          if (candidates.length !== rows.length - target) {
+            await connection.rollback();
+            return Response.json({ error: 'No se puede reducir tanto: algunos asientos disponibles tienen historial de compra.' }, { status: 409 });
+          }
+          await connection.query('DELETE FROM ticket_seats WHERE seat_id IN (?)', [candidates.map(row => row.seat_id)]);
+        }
+        await connection.commit();
+        return Response.json({ id });
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally { connection.release(); }
+    }
 
     if (action !== 'event' || (id && !validId.test(id))) return invalid();
     const title = field(payload, 'title', 160);
@@ -119,6 +166,10 @@ export async function POST(request: Request) {
     if (!title || !artist || !venue || !city || !['Música', 'Teatro', 'Cultura'].includes(category)
       || Number.isNaN(startsAt.getTime()) || (typeof payload.image === 'string' && payload.image.length > 900)) return invalid();
     const image = imageInput ? await resolveCover(imageInput) : '';
+    const initial = payload.initialInventory as { zone?: unknown; capacity?: unknown; amount?: unknown } | undefined;
+    if (!id && (!initial || typeof initial.zone !== 'string' || !initial.zone.trim() || initial.zone.length > 100
+      || typeof initial.capacity !== 'number' || !Number.isInteger(initial.capacity) || initial.capacity < 1 || initial.capacity > 10000
+      || typeof initial.amount !== 'number' || !Number.isFinite(initial.amount) || initial.amount < 0 || initial.amount > 99999999.99)) return invalid();
 
     const db = await getMongoDb();
     const client = await getMongoClient();
@@ -140,7 +191,17 @@ export async function POST(request: Request) {
         else await events.insertOne({ _id: eventId, ...fields, status: 'published' }, { session });
         return true;
       });
-      return updated ? Response.json({ id: eventId }, { status: id ? 200 : 201 }) : Response.json({ error: 'Evento no encontrado.' }, { status: 404 });
+      if (!updated) return Response.json({ error: 'Evento no encontrado.' }, { status: 404 });
+      if (!id && initial) {
+        const seats = Array.from({ length: Number(initial.capacity) }, (_, index) => [eventId, `recinto-${eventId}`, `zona-${eventId}`, String(initial.zone).trim(), 'A', String(index + 1), Number(initial.amount)]);
+        try {
+          await getTicketSql().query('INSERT INTO ticket_seats (event_id, venue_id, section_id, zone_name, row_label, seat_number, price_amount) VALUES ?', [seats]);
+        } catch (error) {
+          await events.updateOne({ _id: eventId }, { $set: { status: 'cancelled', updatedAt: new Date() } });
+          throw error;
+        }
+      }
+      return Response.json({ id: eventId }, { status: id ? 200 : 201 });
     } finally {
       await session.endSession();
     }
@@ -148,4 +209,25 @@ export async function POST(request: Request) {
     if (error instanceof CoverError) return Response.json({ error: error.message }, { status: 422 });
     return failed();
   }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const account = await getSessionAccount();
+    if (account?.rol !== 'Administrador') return Response.json({ error: 'Acceso restringido.' }, { status: account ? 403 : 401 });
+    const payload = await request.json().catch(() => null);
+    const id = field(payload && typeof payload === 'object' ? payload : {}, 'id', 80);
+    if (!validId.test(id)) return Response.json({ error: 'Revisa los datos del formulario.' }, { status: 400 });
+    const sql = getTicketSql();
+    const [rows] = await sql.execute<RowDataPacket[]>(
+      `SELECT SUM(status = 'SOLD') AS sold, SUM(status = 'HELD' AND COALESCE(payment_grace_until, hold_expires_at) > UTC_TIMESTAMP(3)) AS held
+       FROM ticket_seats WHERE event_id = ?`, [id],
+    );
+    if (Number(rows[0]?.sold ?? 0) > 0 || Number(rows[0]?.held ?? 0) > 0) {
+      return Response.json({ error: 'No se puede dar de baja: el evento tiene boletos vendidos o apartados activos.' }, { status: 409 });
+    }
+    const db = await getMongoDb();
+    const result = await db.collection<EventDoc>('events').updateOne({ _id: id, status: { $ne: 'cancelled' } }, { $set: { status: 'cancelled', updatedAt: new Date() } });
+    return result.modifiedCount ? Response.json({ id }) : Response.json({ error: 'Evento no encontrado.' }, { status: 404 });
+  } catch { return failed(); }
 }
