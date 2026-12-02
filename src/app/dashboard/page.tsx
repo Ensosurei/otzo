@@ -29,7 +29,7 @@ export default function HomePage() {
     },
     {
       titulo: 'Respaldos y Sistema',
-      descripcion: 'Monitoreo de snapshots de TiDB Cloud, logs de auditoría y copias de seguridad.',
+      descripcion: 'Estado de los servicios, historial y descargas de respaldos.',
       icono: Database,
       ruta: '/respaldos',
       badge: 'Disponible',
@@ -49,7 +49,7 @@ export default function HomePage() {
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3 text-xl font-extrabold text-[#F4EBE1]">
             <Coffee className="w-6 h-6 text-[#D2B48C]" />
-            <span>Cafeteria Otzo</span>
+            <span>Ticket OTZO</span>
           </div>
           <div className="flex items-center gap-4 text-sm font-semibold text-[#D1D5DB]">
             <UserMenu />

@@ -1,139 +1,68 @@
 'use client';
 
-import React, { useState, FormEvent, ChangeEvent } from 'react';
+import { useState, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Coffee, Mail, Lock, LogIn, AlertCircle } from 'lucide-react';
-import { fetchTiDB } from '@/lib/tidb-client';
+import { AlertCircle, ArrowRight, Eye, EyeOff, LockKeyhole, Mail } from 'lucide-react';
+import { TicketLogo } from '@/components/ticketotzo/TicketHeader';
+
+interface LoginUser { id: number; username: string; correo: string; rol?: string; estado?: string; [key: string]: unknown }
 
 export default function LoginPage() {
   const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
-  const [email, setEmail] = useState<string>('');
-  const [password, setPassword] = useState<string>('');
-  const [error, setError] = useState<string>('');
-  const [loading, setLoading] = useState<boolean>(false);
-
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>): Promise<void> => {
-    e.preventDefault();
-    setError('');
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setLoading(true);
-
+    setError('');
     try {
-      const identificador = email.trim();
-
-      // Paso 1: Buscamos el usuario por correo o username
-      const usuarios = await fetchTiDB<any[]>('/usuarios');
-      const encontrado = Array.isArray(usuarios)
-        ? usuarios.find(
-            (u) =>
-              u.username?.toLowerCase() === identificador.toLowerCase() ||
-              u.correo?.toLowerCase() === identificador.toLowerCase()
-          )
-        : undefined;
-
-      if (!encontrado) {
-        setError('Correo o contraseña incorrectos.');
-        return;
-      }
-
-      if (encontrado.estado === 'Inactivo') {
-        setError('Tu cuenta se encuentra inactiva.');
-        return;
-      }
-
-      // Paso 2: Intentamos autenticar con 'password'
-      const data = await fetchTiDB<any[]>('/auth/login', {
+      const response = await fetch('/api/auth', {
         method: 'POST',
-        body: JSON.stringify({
-          username: encontrado.username,
-          password: password, // <--- Ajustado a 'password'
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: email.trim(), password }),
       });
-
-      if (Array.isArray(data) && data.length > 0) {
-        localStorage.setItem('usuario_otzo', JSON.stringify(data[0]));
-        router.push('/dashboard');
-      } else {
-        setError('Correo o contraseña incorrectos.');
-      }
-    } catch (err: any) {
-      setError(err.message || 'Error de conexión con el servidor.');
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'No pudimos iniciar sesión.');
+      const account: LoginUser = result;
+      localStorage.setItem('usuario_otzo', JSON.stringify(account));
+      const next = new URLSearchParams(window.location.search).get('continuar');
+      const safeDestination = next && /^\/(asientos|checkout)\?/.test(next) ? next : null;
+      router.push(account.rol === 'Administrador' || account.rol === 'Auditor' ? '/admin/monitoreo' : safeDestination ?? '/inicio');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No pudimos conectar con el servicio. Intenta de nuevo.');
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleEmailChange = (e: ChangeEvent<HTMLInputElement>): void => {
-    setEmail(e.target.value);
-  };
-
-  const handlePasswordChange = (e: ChangeEvent<HTMLInputElement>): void => {
-    setPassword(e.target.value);
-  };
+  }
 
   return (
-    <div className="min-h-screen bg-[#F8F6F0] text-[#2B211B] font-['Plus_Jakarta_Sans',sans-serif] flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-white border border-[#E5E7EB] rounded-2xl shadow-xl p-8 space-y-6">
-
-        {/* Encabezado */}
-        <div className="text-center space-y-2">
-          <div className="w-14 h-14 bg-[#F4EBE1] text-[#6F4E37] rounded-2xl flex items-center justify-center mx-auto shadow-sm">
-            <Coffee className="w-8 h-8 text-[#6F4E37]" />
-          </div>
-          <h2 className="text-2xl font-extrabold text-[#2B211B]">Cafeteria Otzo</h2>
-          <p className="text-xs text-[#6B7280]">Ingresa tus credenciales para acceder al sistema</p>
-        </div>
-
-        {/* Mensaje de Error */}
-        {error && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2 text-xs text-red-600">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {/* Formulario */}
-        <form className="space-y-4" onSubmit={handleSubmit}>
-          <div className="space-y-1">
-            <label htmlFor="email" className="text-xs font-bold text-[#2B211B] flex items-center gap-1.5">
-              <Mail className="w-3.5 h-3.5 text-[#6F4E37]" /> Usuario o Correo
-            </label>
-            <input
-              type="text"
-              id="email"
-              value={email}
-              onChange={handleEmailChange}
-              placeholder="admin o correo@otzo.com"
-              required
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] text-sm focus:outline-none focus:border-[#6F4E37] transition"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor="password" className="text-xs font-bold text-[#2B211B] flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-[#6F4E37]" /> Contraseña
-            </label>
-            <input
-              type="password"
-              id="password"
-              value={password}
-              onChange={handlePasswordChange}
-              placeholder="••••••••"
-              required
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] text-sm focus:outline-none focus:border-[#6F4E37] transition"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3 bg-[#6F4E37] hover:bg-[#563C2A] text-white font-bold rounded-xl text-sm transition shadow-sm flex items-center justify-center gap-2 mt-2 disabled:opacity-50"
-          >
-            <LogIn className="w-4 h-4" /> {loading ? 'Verificando...' : 'Iniciar Sesión'}
-          </button>
+    <main className="auth-page">
+      <section className="auth-card" aria-labelledby="login-title">
+        <TicketLogo />
+        <h1 className="auth-heading" id="login-title">¡Qué gusto verte!</h1>
+        <p className="auth-caption">Inicia sesión para encontrar tus eventos favoritos y tener tus boletos a la mano.</p>
+        {error && <div className="auth-notice" role="alert"><AlertCircle size={15} className="inline mr-2" />{error}</div>}
+        <form className="auth-form" onSubmit={handleSubmit}>
+          <label>
+            <span className="ticket-label"><Mail size={14} className="inline mr-1.5" />Correo electrónico</span>
+            <input className="ticket-input" type="text" autoComplete="username" required placeholder="Correo o nombre de usuario" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </label>
+          <label>
+            <span className="ticket-label"><LockKeyhole size={14} className="inline mr-1.5" />Contraseña</span>
+            <span className="relative block">
+              <input className="ticket-input pr-12" type={showPassword ? 'text' : 'password'} autoComplete="current-password" required placeholder="Ingresa tu contraseña" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button>
+            </span>
+          </label>
+          <div className="flex justify-end -mt-2"><a className="auth-link" href="/recuperar">¿Olvidaste tu contraseña?</a></div>
+          <button className="ticket-button w-full" type="submit" disabled={loading}>{loading ? 'Iniciando sesión…' : <>Iniciar sesión <ArrowRight size={16} /></>}</button>
         </form>
-
-      </div>
-    </div>
+        <p className="mt-6 text-center text-xs text-slate-500">¿Aún no tienes cuenta? <a className="auth-link" href="/registro">Crear cuenta</a></p>
+      </section>
+    </main>
   );
 }

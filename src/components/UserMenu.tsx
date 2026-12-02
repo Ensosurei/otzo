@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronDown, LogOut, User } from 'lucide-react';
+import { endSession } from '@/lib/auth-client';
 
 interface SesionUsuario {
   nombre?: string;
@@ -35,10 +36,14 @@ export default function UserMenu() {
     return () => document.removeEventListener('mousedown', handleClickFuera);
   }, []);
 
-  const cerrarSesion = (): void => {
-    localStorage.removeItem('usuario_otzo');
-    setAbierto(false);
-    router.push('/');
+  const cerrarSesion = async () => {
+    try {
+      await endSession();
+      setAbierto(false);
+      router.push('/');
+    } catch {
+      window.alert('No pudimos cerrar la sesión. Intenta de nuevo.');
+    }
   };
 
   const primerNombre = usuario?.nombre?.split(' ')[0] || usuario?.username || 'Usuario';

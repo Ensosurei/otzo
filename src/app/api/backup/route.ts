@@ -1,86 +1,91 @@
-import { NextResponse } from 'next/server';
-import mysql from 'mysql2/promise';
-import zlib from 'zlib';
+import { randomUUID } from 'node:crypto';
+import type { RowDataPacket } from 'mysql2/promise';
+import { getSessionAccount } from '@/lib/auth-session';
+import { getMongoDb } from '@/lib/mongodb';
+import { getTicketSql } from '@/lib/ticket-sql';
+import { BackupLimitError, BackupUnavailableError, createArchive } from '@/lib/ticket-backup';
+import { adminPageSize, pageWindow } from '@/lib/pagination';
 
-export async function GET() {
+const noStore = { 'Cache-Control': 'no-store' };
+
+function unavailable() {
+  return Response.json({ error: 'El servicio de respaldos no está disponible en este momento.' }, { status: 503 });
+}
+
+function download(name: string, content: Buffer) {
+  return new Response(new Uint8Array(content), {
+    headers: { ...noStore, 'Content-Type': name.endsWith('.zip') ? 'application/zip' : 'application/gzip', 'Content-Disposition': `attachment; filename="${name}"` },
+  });
+}
+
+function accessDenied(account: Awaited<ReturnType<typeof getSessionAccount>>, allowAuditor = false) {
+  if (!account) return Response.json({ error: 'Inicia sesión.' }, { status: 401 });
+  if (account.rol !== 'Administrador' && !(allowAuditor && account.rol === 'Auditor')) {
+    return Response.json({ error: 'No tienes permiso para esta acción.' }, { status: 403 });
+  }
+  return null;
+}
+
+export async function GET(request: Request) {
   try {
-    const host = process.env.TIDB_HOST;
-    const user = process.env.TIDB_USER;
-    const password = process.env.TIDB_PASSWORD;
-    const database = process.env.TIDB_DATABASE || 'otzo_db';
-    const port = Number(process.env.TIDB_PORT) || 4000;
-
-    // 1. Verificación previa de variables para evitar crash en Vercel
-    if (!host || !user || !password) {
-      return NextResponse.json({
-        error: 'Error de configuración en Vercel',
-        mensaje: 'Faltan variables de entorno (TIDB_HOST, TIDB_USER o TIDB_PASSWORD).'
-      }, { status: 500 });
+    const params = new URL(request.url).searchParams;
+    const id = params.get('id');
+    const denied = accessDenied(await getSessionAccount(), !id);
+    if (denied) return denied;
+    const db = getTicketSql();
+    if (id) {
+      if (!/^[a-f0-9-]{36}$/.test(id)) return Response.json({ error: 'Respaldo no encontrado.' }, { status: 404 });
+      const [rows] = await db.execute<RowDataPacket[]>('SELECT file_name, content FROM ticket_backups WHERE id = ?', [id]);
+      return rows[0] ? download(rows[0].file_name, rows[0].content) : Response.json({ error: 'Respaldo no encontrado.' }, { status: 404 });
     }
+    const [history, catalog] = await Promise.allSettled([
+      (async () => {
+        const [count] = await db.query<RowDataPacket[]>('SELECT COUNT(*) AS total FROM ticket_backups');
+        const pagination = pageWindow(Number(count[0].total), Number(params.get('pagina') ?? 1));
+        const [rows] = await db.query<RowDataPacket[]>(`SELECT id, source, file_name AS fileName, size_bytes AS bytes,
+          DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS createdAt FROM ticket_backups
+          ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`, [adminPageSize, pagination.offset]);
+        return { rows, pagination };
+      })(),
+      getMongoDb().then(database => database.command({ ping: 1 })),
+    ]);
+    return Response.json({
+      services: { inventory: history.status === 'fulfilled', catalog: catalog.status === 'fulfilled' },
+      history: history.status === 'fulfilled' ? history.value.rows : null,
+      pagination: history.status === 'fulfilled' ? history.value.pagination : null,
+    }, { headers: noStore });
+  } catch {
+    return unavailable();
+  }
+}
 
-    // 2. Conexión a TiDB con SSL compatible con Serverless / Vercel
-    const connection = await mysql.createConnection({
-      host,
-      user,
-      password,
-      database,
-      port,
-      ssl: {
-        minVersion: 'TLSv1.2',
-        rejectUnauthorized: false // Vital para evitar rechazo de certificados en Vercel
-      }
-    });
-
-    const tablas = ['usuarios', 'productos', 'respaldos_log'];
-    let sqlDump = `-- Respaldo TiDB Cloud (Cafeteria Otzo) - ${new Date().toISOString()}\n\n`;
-
-    for (const tabla of tablas) {
-      try {
-        const [showCreate]: any = await connection.query(`SHOW CREATE TABLE \`${tabla}\``);
-        if (showCreate && showCreate[0]) {
-          const createStmt = showCreate[0]['Create Table'] || showCreate[0]['Create View'];
-          if (createStmt) {
-            sqlDump += `${createStmt};\n\n`;
-          }
-        }
-
-        const [rows]: any = await connection.query(`SELECT * FROM \`${tabla}\``);
-        if (Array.isArray(rows) && rows.length > 0) {
-          sqlDump += `INSERT INTO \`${tabla}\` VALUES \n`;
-          const insertRows = rows.map((row: any) => {
-            const values = Object.values(row).map(val => {
-              if (val === null || val === undefined) return 'NULL';
-              if (typeof val === 'string') return `'${val.replace(/'/g, "''")}'`;
-              if (val instanceof Date) return `'${val.toISOString().slice(0, 19).replace('T', ' ')}'`;
-              return val;
-            });
-            return `(${values.join(', ')})`;
-          });
-          sqlDump += `${insertRows.join(',\n')};\n\n`;
-        }
-      } catch (errTabla: any) {
-        console.warn(`Aviso en tabla ${tabla}:`, errTabla?.message || errTabla);
-      }
+export async function POST(request: Request) {
+  try {
+    const account = await getSessionAccount();
+    const denied = accessDenied(account);
+    if (denied || !account) return denied!;
+    const payload = await request.json().catch(() => null);
+    const source: unknown = payload?.source;
+    if (source !== 'inventory' && source !== 'catalog' && source !== 'complete') {
+      return Response.json({ error: 'Selecciona un tipo de respaldo.' }, { status: 400 });
     }
-
-    await connection.end();
-
-    const compressedBuffer = zlib.gzipSync(Buffer.from(sqlDump, 'utf-8'));
-    const fechaStr = new Date().toISOString().slice(0, 10);
-
-    return new NextResponse(compressedBuffer, {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/gzip',
-        'Content-Disposition': `attachment; filename="respaldo_otzo_${fechaStr}_${Date.now()}.sql.gz"`,
-      },
-    });
-
-  } catch (error: any) {
-    console.error('Error en Serverless Function:', error);
-    return NextResponse.json({
-      error: 'Error al generar el respaldo en Vercel',
-      detalle: error?.message || String(error)
-    }, { status: 500 });
+    const content = await createArchive(source);
+    const id = randomUUID();
+    const date = new Date().toISOString().replaceAll(':', '-').replace(/\.\d{3}Z$/, 'Z');
+    const fileName = source === 'inventory' ? `otzo-inventario-${date}.sql.gz`
+      : source === 'catalog' ? `otzo-catalogo-${date}.json.gz` : `otzo-completo-${date}.zip`;
+    await getTicketSql().execute(
+      'INSERT INTO ticket_backups (id, source, file_name, content, size_bytes, created_by) VALUES (?, ?, ?, ?, ?, ?)',
+      [id, source, fileName, content, content.length, account.id],
+    );
+    return Response.json({ id, fileName }, { status: 201, headers: noStore });
+  } catch (error) {
+    if (error instanceof BackupLimitError) {
+      return Response.json({ error: 'El respaldo supera el límite de este centro de descargas.' }, { status: 413 });
+    }
+    if (error instanceof BackupUnavailableError) {
+      return Response.json({ error: 'Para generar el respaldo completo, ambos servicios deben estar disponibles.' }, { status: 503 });
+    }
+    return unavailable();
   }
 }

@@ -1,0 +1,7 @@
+USE ticket_otzo;
+
+CREATE TABLE IF NOT EXISTS ticket_catalog_cache (
+  id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+  catalog MEDIUMTEXT NOT NULL,
+  observed_at BIGINT UNSIGNED NOT NULL
+) ENGINE=InnoDB;

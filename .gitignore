@@ -21,11 +21,12 @@
 # ==========================================
 # Archivos de Entorno y Secretos (CRÍTICO)
 # ==========================================
-# ¡Nunca subir claves de TiDB Cloud o Vercel!
+# ¡Nunca subir credenciales de TiDB Cloud, MongoDB Atlas o Vercel!
 .env
 .env*.local
 .env.production
 .env.development
+/USUARIOS_DEMO.local.md
 
 # ==========================================
 # Vercel y Archivos de Despliegue
