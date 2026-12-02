@@ -10,9 +10,10 @@ const seatPageSize = 24;
 const byNumber = new Intl.Collator('es-MX', { numeric: true });
 const letterRow = /^[A-Z]+$/i;
 
-export function SeatRows({ seats, selected, disabled, onToggle }: {
+export function SeatRows({ seats, selected, limit, disabled, onToggle }: {
   seats: EventSeat[];
   selected: ReadonlySet<string>;
+  limit: number;
   disabled: boolean;
   onToggle: (seat: EventSeat, chosen: boolean) => void;
 }) {
@@ -59,7 +60,7 @@ export function SeatRows({ seats, selected, disabled, onToggle }: {
         const chosen = selected.has(seat.id);
         return <button className="seat-option justify-center" key={seat.id} type="button" aria-pressed={chosen}
           aria-label={`${seat.label}, ${money(seat.amount)}${seat.available ? '' : ', no disponible'}`}
-          disabled={disabled || !seat.available || (!chosen && selected.size >= 4)} onClick={() => onToggle(seat, chosen)}>
+          disabled={disabled || !seat.available || (!chosen && selected.size >= limit)} onClick={() => onToggle(seat, chosen)}>
           <Armchair size={15} className="shrink-0" aria-hidden />
           <span className="grid text-left"><strong>{seat.label}</strong><span className="text-xs">{money(seat.amount)}</span></span>
         </button>;

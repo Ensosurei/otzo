@@ -3,6 +3,7 @@ import { cancelCheckout, completeOrder, getSelectionWindow, listOrders, readOrde
 import { describeDemoCard } from '@/lib/demo-cards';
 import { getMongoDb } from '@/lib/mongodb';
 import { cachedCatalog } from '@/lib/catalog-snapshot';
+import { maxTicketsPerEvent } from '@/lib/purchase-data';
 
 const headers = { 'Cache-Control': 'no-store' };
 const codePattern = /^OT-[a-f0-9-]{36}$/i;
@@ -59,18 +60,25 @@ export async function POST(request: Request) {
     }
     if (data?.action === 'start-selection' && typeof data.eventId === 'string' && checkoutEvent.test(data.eventId)) {
       if (!await published(data.eventId)) return eventUnavailable();
-      const expiresAt = await startSelectionWindow(user.id, data.eventId);
-      return expiresAt ? Response.json({ expiresAt }, { headers })
+      const selection = await startSelectionWindow(user.id, data.eventId);
+      return selection ? Response.json(selection, { headers })
         : Response.json({ error: 'No se puede iniciar esta selección.' }, { status: 409, headers });
+    }
+    if (data?.action === 'reserve' && Array.isArray(data.ids) && data.ids.length > maxTicketsPerEvent) {
+      return Response.json({ error: `El máximo es de ${maxTicketsPerEvent} boletos por cuenta para este evento.` }, { status: 400, headers });
     }
     if (data?.action === 'reserve' && typeof data.eventId === 'string' && checkoutEvent.test(data.eventId)
       && typeof data.requestId === 'string' && uuidPattern.test(data.requestId)
-      && Array.isArray(data.ids) && data.ids.length > 0 && data.ids.length <= 4
+      && Array.isArray(data.ids) && data.ids.length > 0 && data.ids.length <= maxTicketsPerEvent
       && data.ids.every((id: unknown) => typeof id === 'string' && /^[1-9]\d{0,19}$/.test(id))) {
       if (!await published(data.eventId)) return eventUnavailable();
       const result = await reserveSeats(String(user.id), data.eventId, [...new Set<string>(data.ids)], data.requestId);
       if (result.unavailableAccount) return signIn();
       if (result.expired) return Response.json({ error: 'Tu tiempo de selección ha terminado.' }, { status: 410, headers });
+      if (result.remaining !== undefined) {
+        return Response.json({ remaining: result.remaining, error: 'Actualizamos el número de boletos que puedes comprar para este evento.' },
+          { status: 409, headers });
+      }
       return Response.json(result, { status: result.code ? 201 : 409, headers });
     }
     if (data?.action === 'pay' && typeof data.code === 'string' && codePattern.test(data.code)) {

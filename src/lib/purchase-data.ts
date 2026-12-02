@@ -1,3 +1,5 @@
+export const maxTicketsPerEvent = 10;
+
 export type OrderStatus = 'RESERVED' | 'PAYMENT_RETRY' | 'PAID' | 'EXPIRED' | 'CANCELLED';
 
 export interface PurchasedEvent {

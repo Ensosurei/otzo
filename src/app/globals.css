@@ -94,6 +94,8 @@ body:has(.ticket-header) .theme-fallback { display:none; }
 .purchase-countdown { position:sticky; top:8px; z-index:20; max-width:680px; margin-top:14px; color:var(--ticket-purple); }
 .purchase-time { font-size:clamp(30px,6vw,44px); font-weight:800; line-height:1; font-variant-numeric:tabular-nums; }
 .purchase-countdown[data-urgent="true"] { color:#a22d59; }
+.purchase-cancel-dialog { position:fixed; inset:0; margin:auto; width:min(460px,calc(100% - 32px)); max-height:calc(100% - 32px); overflow:auto; color:var(--ticket-ink); }
+.purchase-cancel-dialog::backdrop { background:#130d1db3; }
 .ticket-button.danger-button { background:#9d2f54; }
 .ticket-button.danger-button:hover:not(:disabled) { background:#78203e; }
 [data-theme="dark"] .purchase-countdown[data-urgent="true"] { color:#f1a6bd; }

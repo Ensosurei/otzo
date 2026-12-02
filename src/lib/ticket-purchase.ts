@@ -5,7 +5,7 @@ import type { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/prom
 import { getMongoDb } from '@/lib/mongodb';
 import { getTicketSql, lockActiveUser, withTicketTransaction as transaction } from '@/lib/ticket-sql';
 import { seatAvailable } from '@/lib/seat-availability';
-import type { OrderStatus, PurchasedEvent, TicketOrder } from '@/lib/purchase-data';
+import { maxTicketsPerEvent, type OrderStatus, type PurchasedEvent, type TicketOrder } from '@/lib/purchase-data';
 
 interface OrderRow extends RowDataPacket {
   id: string;
@@ -26,6 +26,18 @@ export async function getSelectionWindow(user: number, eventId: string) {
   return rows[0] ? Number(rows[0].deadline) : null;
 }
 
+async function remainingTickets(db: PoolConnection, user: number | string, eventId: string) {
+  // Read current rows after locking the account so concurrent reservations share the same quota.
+  const [items] = await db.execute<RowDataPacket[]>(
+    `SELECT i.order_item_id FROM ticket_orders o JOIN ticket_order_items i ON i.order_id = o.order_id
+     WHERE o.user_id = ? AND i.event_id = ? AND (o.status = 'PAID'
+       OR (o.status IN ('RESERVED', 'PAYMENT_RETRY') AND COALESCE(o.payment_grace_until, o.hold_expires_at) > UTC_TIMESTAMP(3)))
+     LIMIT ${maxTicketsPerEvent} FOR UPDATE`,
+    [String(user), eventId],
+  );
+  return maxTicketsPerEvent - items.length;
+}
+
 export async function startSelectionWindow(user: number, eventId: string) {
   return await transaction(async db => {
     if (!await lockActiveUser(db, user)) return null;
@@ -39,7 +51,7 @@ export async function startSelectionWindow(user: number, eventId: string) {
     const [windows] = await db.execute<RowDataPacket[]>(
       'SELECT UNIX_TIMESTAMP(expires_at) AS deadline FROM ticket_selection_windows WHERE user_id = ? AND event_id = ?', [user, eventId],
     );
-    return Number(windows[0].deadline) * 1000;
+    return { expiresAt: Number(windows[0].deadline) * 1000, remaining: await remainingTickets(db, user, eventId) };
   });
 }
 
@@ -54,10 +66,12 @@ export async function reserveSeats(user: string, eventId: string, ids: string[],
   try {
     return await transaction(async db => {
       if (!await lockActiveUser(db, user)) return { code: null, rejected: ids, unavailableAccount: true };
-      const [prior] = await db.execute<OrderRow[]>(`SELECT ${orderColumns} FROM ticket_orders WHERE idempotency_key = ?`, [key]);
+      const [prior] = await db.execute<OrderRow[]>(`SELECT ${orderColumns} FROM ticket_orders WHERE idempotency_key = ? FOR UPDATE`, [key]);
       if (prior[0]) {
         return { code: prior[0].code, rejected: [] };
       }
+      const remaining = await remainingTickets(db, user, eventId);
+      if (ids.length > remaining) return { code: null, rejected: [], remaining };
       const [rows] = await db.query<RowDataPacket[]>(
         `SELECT CAST(seat_id AS CHAR) AS id, price_amount AS price, ${seatAvailable} AS available
          FROM ticket_seats WHERE event_id = ? AND seat_id IN (?) ORDER BY seat_id FOR UPDATE`,

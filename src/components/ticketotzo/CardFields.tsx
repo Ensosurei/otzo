@@ -1,4 +1,26 @@
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
+
+function formatCardNumber(input: HTMLInputElement) {
+  const cursor = input.selectionStart ?? input.value.length;
+  const before = input.value.slice(0, cursor).replace(/\D/g, '').length;
+  const digits = input.value.replace(/\D/g, '').slice(0, 19);
+  const formatted = digits.match(/.{1,4}/g)?.join(' ') ?? '';
+  if (formatted === input.value) return;
+  input.value = formatted;
+  const position = Math.min(formatted.length, before + Math.floor(before / 4));
+  input.setSelectionRange(position, position);
+}
+
+function skipCardSeparator(event: KeyboardEvent<HTMLInputElement>) {
+  const input = event.currentTarget;
+  const cursor = input.selectionStart;
+  if (cursor === null || cursor !== input.selectionEnd) return;
+  if (event.key === 'Backspace' && input.value[cursor - 1] === ' ') {
+    input.setSelectionRange(cursor - 1, cursor - 1);
+  } else if (event.key === 'Delete' && input.value[cursor] === ' ') {
+    input.setSelectionRange(cursor + 1, cursor + 1);
+  }
+}
 
 export function CardFields() {
   const [expiry, setExpiry] = useState('');
@@ -14,7 +36,8 @@ export function CardFields() {
 
   return <div className="grid gap-3">
     <label><span className="ticket-label">Número de tarjeta</span>
-      <input className="ticket-input" name="cardNumber" inputMode="numeric" autoComplete="off" maxLength={23}
+      <input className="ticket-input" name="cardNumber" inputMode="numeric" autoComplete="off"
+        onChange={event => formatCardNumber(event.currentTarget)} onKeyDown={skipCardSeparator}
         placeholder="0000 0000 0000 0000" required />
     </label>
     <div className="grid grid-cols-2 gap-3">

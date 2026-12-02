@@ -10,6 +10,7 @@ import { useToast } from '@/components/ticketotzo/Toasts';
 import { PurchaseCountdown, useCountdown } from '@/components/ticketotzo/PurchaseCountdown';
 import { SeatRows } from '@/components/ticketotzo/SeatRows';
 import { CancelPurchase } from '@/components/ticketotzo/CancelPurchase';
+import { maxTicketsPerEvent } from '@/lib/purchase-data';
 import { getEvent, invalidateCatalog, money, readSeats, type EventSeat, type TicketEvent } from '@/lib/ticket-data';
 
 type SeatChoice = EventSeat & { zone: string };
@@ -21,6 +22,7 @@ export function SeatSelection({ eventId }: { eventId: string }) {
   const [zone, setZone] = useState('');
   const [seats, setSeats] = useState<EventSeat[]>([]);
   const [choices, setChoices] = useState<SeatChoice[]>([]);
+  const [limit, setLimit] = useState(maxTicketsPerEvent);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -57,7 +59,10 @@ export function SeatSelection({ eventId }: { eventId: string }) {
         if (response.status === 401) { setNeedsLogin(true); return; }
         if (!response.ok) throw new Error();
         const result = await response.json();
-        if (!controller.signal.aborted) setDeadline(result.expiresAt);
+        if (!controller.signal.aborted) {
+          setDeadline(result.expiresAt);
+          setLimit(result.remaining);
+        }
       }).catch(() => {
         if (!controller.signal.aborted) setClockError(true);
       });
@@ -91,7 +96,7 @@ export function SeatSelection({ eventId }: { eventId: string }) {
       return;
     }
     if (busy || cancelling || seconds === null || seconds === 0) return;
-    setChoices(current => current.length < 4 && !current.some(item => item.id === seat.id) ? [...current, { ...seat, zone }] : current);
+    setChoices(current => current.length < limit && !current.some(item => item.id === seat.id) ? [...current, { ...seat, zone }] : current);
   }
 
   async function reserve() {
@@ -120,6 +125,14 @@ export function SeatSelection({ eventId }: { eventId: string }) {
         return;
       }
       if (response.status === 409) {
+        if (typeof result.remaining === 'number') {
+          setLimit(result.remaining);
+          setChoices(current => current.slice(0, result.remaining));
+          request.current = null;
+          setUnavailable(false);
+          notify('error', result.error);
+          return;
+        }
         setChoices(current => current.filter(seat => !result.rejected.includes(seat.id)));
         request.current = null;
         setRetry(value => value + 1);
@@ -171,14 +184,16 @@ export function SeatSelection({ eventId }: { eventId: string }) {
         {zone && <div className="mt-4 border-t border-slate-100 pt-4">
           <h3 className="font-extrabold">{zone}</h3>
           {message && <p className="mt-1 text-sm text-slate-500" role="status">{message}</p>}
-          <SeatRows key={zone} seats={seats} selected={new Set(choices.map(item => item.id))}
+          <SeatRows key={zone} seats={seats} selected={new Set(choices.map(item => item.id))} limit={limit}
             disabled={busy || cancelling || unavailable || seconds === null || seconds === 0} onToggle={toggleSeat} />
           {unavailable && !request.current && <button className="ticket-button secondary mt-3" type="button" onClick={() => setRetry(value => value + 1)}>Volver a consultar</button>}
         </div>}
       </section>
       <aside className="ticket-card self-start p-5 sm:sticky sm:top-4">
         <h2 className="font-extrabold">Tu selección</h2>
-        <p className="ticket-subtitle" aria-live="polite">{choices.length} de 4 asientos</p>
+        <p className="ticket-subtitle" aria-live="polite">{choices.length} de {limit} asientos</p>
+        {limit === 0 && <p className="mt-3 text-sm">Ya alcanzaste el límite de {maxTicketsPerEvent} boletos para este evento entre tus entradas y apartados activos.</p>}
+        {limit > 0 && limit < maxTicketsPerEvent && <p className="mt-3 text-sm">Tus entradas y apartados activos cuentan para el límite de {maxTicketsPerEvent} boletos.</p>}
         {!choices.length && <p className="mt-4 text-sm text-slate-500">Elige una zona y añade tus asientos.</p>}
         <ul className="my-3 divide-y divide-slate-100">
           {choices.map(seat => <li key={seat.id} className="flex items-center justify-between gap-2 py-2 text-sm">
