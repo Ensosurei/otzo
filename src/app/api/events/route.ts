@@ -3,8 +3,8 @@ import { getMongoDb } from '@/lib/mongodb';
 import { fallbackEventImage, type TicketEvent } from '@/lib/ticket-data';
 import { getTicketSql } from '@/lib/ticket-sql';
 import { seatAvailable } from '@/lib/seat-availability';
+import { cachedCatalog, type EventSummary } from '@/lib/catalog-snapshot';
 
-type EventSummary = Omit<TicketEvent, 'prices' | 'available' | 'inventoryUnavailable' | 'catalogLimited'>;
 interface CatalogEvent {
   _id: string;
   title: string;
@@ -35,12 +35,6 @@ async function fullCatalog(): Promise<EventSummary[]> {
       isDemo: event.isDemo === true,
     };
   });
-}
-
-async function cachedCatalog(): Promise<EventSummary[]> {
-  const [rows] = await getTicketSql().query<RowDataPacket[]>('SELECT catalog FROM ticket_catalog_cache WHERE id = 1');
-  if (!rows[0]) throw new Error('No catalog snapshot');
-  return JSON.parse(rows[0].catalog);
 }
 
 async function storeSnapshot(catalog: EventSummary[], observedAt: number) {

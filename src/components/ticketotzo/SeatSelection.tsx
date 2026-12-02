@@ -192,7 +192,7 @@ export function SeatSelection({ eventId }: { eventId: string }) {
           {busy ? 'Apartando…' : unavailable ? 'Verificar apartado' : 'Continuar al pago'} <ArrowRight size={16} aria-hidden />
         </button>
         {needsLogin && <Link className="ticket-button secondary mt-3 w-full"
-          href={`/?${new URLSearchParams({ continuar: `/checkout?evento=${encodeURIComponent(eventId)}` })}`}>Iniciar sesión</Link>}
+          href={`/login?${new URLSearchParams({ continuar: `/checkout?evento=${encodeURIComponent(eventId)}` })}`}>Iniciar sesión</Link>}
         {seconds === 0 && <button className="ticket-button secondary mt-3 w-full" type="button" onClick={() => {
           setDeadline(null); setChoices([]); request.current = null; setRetry(value => value + 1);
         }}>Empezar otra selección</button>}

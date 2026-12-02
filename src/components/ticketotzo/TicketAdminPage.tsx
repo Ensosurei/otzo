@@ -27,7 +27,7 @@ interface Operations {
   holdCounts?: Tally[];
   pagination?: ReturnType<typeof pageWindow>;
 }
-type EventSummary = Pick<AdminEvent, 'id' | 'title' | 'artist' | 'venue' | 'city' | 'image'> & { category?: AdminEvent['category'] };
+type EventSummary = Pick<AdminEvent, 'id' | 'title' | 'artist' | 'venue' | 'city' | 'image' | 'archived'> & { category?: AdminEvent['category'] };
 
 const statusLabels = {
   RESERVED: 'Apartada', PAYMENT_RETRY: 'Pago pendiente', PAID: 'Pagada', CANCELLED: 'Cancelada', EXPIRED: 'Expirada',
@@ -187,8 +187,9 @@ export default function TicketAdminPage({ section, eventId }: { section: View; e
   const stock = new Map((data?.inventory ?? []).map(item => [item.eventId, item]));
   const orderCounts = new Map((data?.orderCounts ?? []).map(item => [item.eventId, item.total]));
   const holdCounts = new Map((data?.holdCounts ?? []).map(item => [item.eventId, item.total]));
-  const events = [...catalog];
-  const known = new Set(events.map(event => event.id));
+  const archived = new Set(catalog.filter(event => event.archived).map(event => event.id));
+  const events = catalog.filter(event => !event.archived || (section === 'orders' && Number(orderCounts.get(event.id) ?? 0) > 0));
+  const known = new Set(catalog.map(event => event.id));
   for (const id of new Set([...stock.keys(), ...orderCounts.keys(), ...holdCounts.keys()])) {
     if (!known.has(id)) events.push({ id, title: id, artist: '', venue: '', city: '', image: '' });
   }
@@ -214,7 +215,7 @@ export default function TicketAdminPage({ section, eventId }: { section: View; e
       {loading && !data && !zones && <p className="ticket-subtitle">Cargando datos…</p>}
       {section === 'inventory' && zones && <InventoryDetail rows={zones} />}
       {data && section === 'monitor' && <>
-        <StockMetrics stock={summarize(data.inventory ?? [])} />
+        <StockMetrics stock={summarize((data.inventory ?? []).filter(item => !archived.has(item.eventId)))} />
         <section className="mb-5">
           <h2 className="mb-3 font-extrabold">Inventario de asientos</h2>
           <EventCards events={events} stock={stock} orders={orderCounts} holds={holdCounts} section="monitor" />

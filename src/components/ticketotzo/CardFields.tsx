@@ -1,4 +1,17 @@
+import { useState } from 'react';
+
 export function CardFields() {
+  const [expiry, setExpiry] = useState('');
+
+  function updateExpiry(value: string) {
+    const digits = value.replace(/\D/g, '').slice(0, 4);
+    if (digits.length === 2 && expiry === `${digits}/` && value === digits) {
+      setExpiry(digits.slice(0, 1));
+      return;
+    }
+    setExpiry(digits.length < 2 ? digits : `${digits.slice(0, 2)}/${digits.slice(2)}`);
+  }
+
   return <div className="grid gap-3">
     <label><span className="ticket-label">Número de tarjeta</span>
       <input className="ticket-input" name="cardNumber" inputMode="numeric" autoComplete="off" maxLength={23}
@@ -6,7 +19,8 @@ export function CardFields() {
     </label>
     <div className="grid grid-cols-2 gap-3">
       <label><span className="ticket-label">Vencimiento</span>
-        <input className="ticket-input" name="cardExpiry" autoComplete="off" maxLength={5} placeholder="MM/AA" required /></label>
+        <input className="ticket-input" name="cardExpiry" inputMode="numeric" autoComplete="off" placeholder="MM/AA"
+          value={expiry} onChange={event => updateExpiry(event.target.value)} pattern="(0[1-9]|1[0-2])/[0-9]{2}" required /></label>
       <label><span className="ticket-label">Código de seguridad</span>
         <input className="ticket-input" name="cardCode" type="password" inputMode="numeric" autoComplete="off" maxLength={3} required /></label>
     </div>

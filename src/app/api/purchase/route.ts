@@ -1,13 +1,25 @@
 import { getSessionAccount } from '@/lib/auth-session';
 import { completeOrder, getSelectionWindow, listOrders, readOrder, reserveSeats, startSelectionWindow } from '@/lib/ticket-purchase';
 import { demoCards, isDemoCardId } from '@/lib/demo-cards';
+import { getMongoDb } from '@/lib/mongodb';
+import { cachedCatalog } from '@/lib/catalog-snapshot';
 
 const headers = { 'Cache-Control': 'no-store' };
 const codePattern = /^OT-[a-f0-9-]{36}$/i;
 const uuidPattern = /^[a-f0-9-]{36}$/i;
-const checkoutEvent = /^otzo-demo-concierto-\d{3}$/;
+const checkoutEvent = /^[a-zA-Z0-9_-]{1,80}$/;
 const signIn = () => Response.json({ error: 'Inicia sesión para continuar.' }, { status: 401, headers });
 const offline = () => Response.json({ error: 'No pudimos confirmar la operación. Puedes volver a intentarlo en unos segundos.' }, { status: 503, headers });
+const eventUnavailable = () => Response.json({ error: 'Evento no disponible.' }, { status: 404, headers });
+
+async function published(eventId: string) {
+  try {
+    const db = await getMongoDb();
+    return !!await db.collection<{ _id: string }>('events').findOne({ _id: eventId, status: 'published' }, { projection: { _id: 1 } });
+  } catch {
+    return (await cachedCatalog()).some(event => event.id === eventId);
+  }
+}
 
 export async function GET(request: Request) {
   try {
@@ -16,7 +28,7 @@ export async function GET(request: Request) {
     const params = new URL(request.url).searchParams;
     const selection = params.get('seleccion');
     if (selection !== null) {
-      if (!checkoutEvent.test(selection)) return Response.json({ error: 'Evento no disponible.' }, { status: 404, headers });
+      if (!checkoutEvent.test(selection)) return eventUnavailable();
       return Response.json({ expiresAt: await getSelectionWindow(user.id, selection) }, { headers });
     }
     const code = params.get('orden');
@@ -35,6 +47,7 @@ export async function POST(request: Request) {
     if (!user) return signIn();
     const data = await request.json().catch(() => null);
     if (data?.action === 'start-selection' && typeof data.eventId === 'string' && checkoutEvent.test(data.eventId)) {
+      if (!await published(data.eventId)) return eventUnavailable();
       const expiresAt = await startSelectionWindow(user.id, data.eventId);
       return expiresAt ? Response.json({ expiresAt }, { headers })
         : Response.json({ error: 'No se puede iniciar esta selección.' }, { status: 409, headers });
@@ -43,6 +56,7 @@ export async function POST(request: Request) {
       && typeof data.requestId === 'string' && uuidPattern.test(data.requestId)
       && Array.isArray(data.ids) && data.ids.length > 0 && data.ids.length <= 4
       && data.ids.every((id: unknown) => typeof id === 'string' && /^[1-9]\d{0,19}$/.test(id))) {
+      if (!await published(data.eventId)) return eventUnavailable();
       const result = await reserveSeats(String(user.id), data.eventId, [...new Set<string>(data.ids)], data.requestId);
       if (result.unavailableAccount) return signIn();
       if (result.expired) return Response.json({ error: 'Tu tiempo de selección ha terminado.' }, { status: 410, headers });

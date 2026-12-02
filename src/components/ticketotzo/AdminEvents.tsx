@@ -1,19 +1,20 @@
 'use client';
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Plus, Save, X } from 'lucide-react';
+import { Plus, Save, Trash2, X } from 'lucide-react';
 import { StadiumMap } from '@/components/ticketotzo/StadiumMap';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
-import { ZonePicker } from '@/components/ticketotzo/ZonePicker';
-import type { AdminEvent } from '@/lib/admin-event';
-import { fallbackEventImage, invalidateCatalog, preferredZone } from '@/lib/ticket-data';
+import { maxSeatPrice, maxZoneCapacity, type AdminEvent } from '@/lib/admin-event';
+import { fallbackEventImage, invalidateCatalog } from '@/lib/ticket-data';
 import { usePermisos } from '@/lib/permisos';
 import { parseCoverLink } from '@/lib/cover-link';
 import { useToast } from '@/components/ticketotzo/Toasts';
 import { AdminEventFilters } from '@/components/ticketotzo/AdminEventFilters';
+import sections from '@/lib/stadium-sections.json';
 
 const tabs = ['Eventos', 'Recintos', 'Tarifas'] as const;
 type Tab = typeof tabs[number];
+const mapZones = sections.map(section => section.name).sort((a, b) => a.localeCompare(b, 'es-MX'));
 
 const blankEvent: AdminEvent = {
   id: '', title: '', artist: '', category: 'Música', description: '', startsAt: '', venue: '', city: '', image: '', prices: [],
@@ -60,13 +61,19 @@ export default function AdminEvents() {
   const [saving, setSaving] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [priceZone, setPriceZone] = useState('');
+  const [initialZone, setInitialZone] = useState('General B');
+  const [initialCapacity, setInitialCapacity] = useState('');
+  const [initialAmount, setInitialAmount] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [checkingCover, setCheckingCover] = useState(false);
   const [verifiedCover, setVerifiedCover] = useState<{ input: string; url: string } | null>(null);
   const [brokenCover, setBrokenCover] = useState('');
   const savedImage = events.find(event => event.id === draft.id)?.image ?? '';
   const savedLink = savedImage ? parseCoverLink(savedImage) : null;
   const currentCover = verifiedCover?.input === draft.image ? verifiedCover.url : savedLink?.kind === 'image' ? savedLink.url : '';
-  const selectedPrice = draft.prices?.find(item => item.zone === preferredZone(draft.prices ?? [], priceZone));
+  const selectedZone = priceZone || draft.prices?.[0]?.zone || 'General B';
+  const selectedPrice = draft.prices?.find(item => item.zone === selectedZone);
+  const zoneOptions = [...new Set([...(draft.prices ?? []).map(item => item.zone), ...(esAdmin ? mapZones : [])])];
 
   const refresh = useCallback(async (selectId?: string) => {
     setLoading(true);
@@ -102,6 +109,10 @@ export default function AdminEvents() {
     setDraft(eventDraft(event));
     setTab('Eventos');
     setPriceZone('');
+    setInitialZone('General B');
+    setInitialCapacity('');
+    setInitialAmount('');
+    setConfirmDelete(false);
     setEditorOpen(true);
     setVerifiedCover(null);
   }
@@ -115,13 +126,36 @@ export default function AdminEvents() {
       const result = await response.json();
       if (!response.ok) {
         notify('error', result.error || 'No pudimos guardar los cambios.');
+        if (data.action === 'event' && !data.id && result.id) {
+          setPriceZone(initialZone);
+          setTab('Tarifas');
+          await refresh(result.id);
+        }
         return;
       }
-      notify('success', data.action === 'price' ? 'Tarifa actualizada.' : 'Cambios guardados.');
+      notify('success', data.action === 'inventory' ? 'Aforo y tarifa actualizados.' : data.id ? 'Cambios guardados.' : 'Evento publicado.');
       invalidateCatalog();
       await refresh(result.id);
     } catch {
       notify('error', 'No pudimos guardar los cambios.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function removeEvent() {
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/admin/events?${new URLSearchParams({ evento: draft.id })}`, { method: 'DELETE' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'No pudimos eliminar el evento.');
+      setConfirmDelete(false);
+      setEditorOpen(false);
+      invalidateCatalog();
+      await refresh();
+      notify('success', 'Evento eliminado del catálogo.');
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'No pudimos eliminar el evento.');
     } finally {
       setSaving(false);
     }
@@ -167,7 +201,8 @@ export default function AdminEvents() {
     try {
       const input = draft.image.trim();
       const image = input && (input !== savedImage || savedLink?.kind === 'album') ? await checkCover(draft.image) : input;
-      await save({ ...draft, image, startsAt: new Date(draft.startsAt).toISOString(), action: 'event' });
+      const inventory = draft.id ? {} : { initialZone, capacity: Number(initialCapacity), amount: Number(initialAmount) };
+      await save({ ...draft, ...inventory, image, startsAt: new Date(draft.startsAt).toISOString(), action: 'event' });
     } catch (error) {
       showCoverError(error);
     }
@@ -201,7 +236,7 @@ export default function AdminEvents() {
       </section>}
       <div id="event-editor-toolbar" className="ticket-card my-5 flex scroll-mt-5 flex-wrap items-center justify-between gap-3 p-4">
         {editorOpen && <nav aria-label="Secciones del evento" className="category-tabs">
-          {tabs.map(item => <button key={item} type="button" className={`category-tab ${item === tab ? 'active' : ''}`}
+          {tabs.filter(item => draft.id || item !== 'Tarifas').map(item => <button key={item} type="button" className={`category-tab ${item === tab ? 'active' : ''}`}
             aria-pressed={item === tab} onClick={() => setTab(item)}>{item}</button>)}
         </nav>}
         {editorOpen ? <button className="ticket-button secondary ml-auto" type="button" disabled={saving || checkingCover}
@@ -217,8 +252,7 @@ export default function AdminEvents() {
             <label><span className="ticket-label">Selecciona un evento</span>
               <select className="ticket-select mb-5" value={draft.id} disabled={saving || checkingCover} onChange={event => {
                 const item = events.find(value => value.id === event.target.value);
-                setDraft(item ? eventDraft(item) : blankEvent);
-                setPriceZone('');
+                edit(item ?? blankEvent);
               }}>
                 {!draft.id && <option value="">{esAdmin ? 'Nuevo evento' : 'Sin eventos'}</option>}
                 {events.map(event => <option value={event.id} key={event.id}>{event.title}</option>)}
@@ -226,19 +260,30 @@ export default function AdminEvents() {
             </label>
             {tab === 'Tarifas' ? (
               <div className="grid gap-4">
-                <h2 className="font-extrabold">Tarifas por zona</h2>
+                <h2 className="font-extrabold">Aforo y tarifa por zona</h2>
                 {draft.prices === null ? <p className="text-sm">No se pudo consultar el inventario.</p> :
-                  !draft.prices.length ? <p className="text-sm">Este evento aún no tiene asientos asignados.</p> : <>
-                    <ZonePicker prices={draft.prices} selected={selectedPrice?.zone ?? ''} onSelect={setPriceZone} />
-                    {selectedPrice && <form key={`${draft.id}:${selectedPrice.zone}`} className="flex flex-wrap items-end gap-3" onSubmit={event => {
+                  !zoneOptions.length ? <p className="text-sm">Este evento aún no tiene asientos asignados.</p> : <>
+                    <label><span className="ticket-label">Zona</span>
+                      <select className="ticket-select" value={selectedZone} disabled={saving} onChange={event => setPriceZone(event.target.value)}>
+                        {zoneOptions.map(zone => <option value={zone} key={zone}>{zone}</option>)}
+                      </select>
+                    </label>
+                    <div className="rounded-xl bg-slate-50 p-4">
+                      <StadiumMap prices={draft.prices} selected={selectedZone} onSelect={setPriceZone} />
+                    </div>
+                    <form key={`${draft.id}:${selectedZone}:${selectedPrice?.capacity}:${selectedPrice?.amount}`} className="grid gap-3 sm:grid-cols-2" onSubmit={event => {
                       event.preventDefault();
-                      void save({ action: 'price', id: draft.id, zone: selectedPrice.zone, amount: Number(new FormData(event.currentTarget).get('amount')) });
+                      const form = new FormData(event.currentTarget);
+                      void save({ action: 'inventory', id: draft.id, zone: selectedZone, capacity: Number(form.get('capacity')), amount: Number(form.get('amount')) });
                     }}>
-                      <label className="min-w-36 flex-1"><span className="ticket-label">Tarifa de {selectedPrice.zone} (MXN)</span>
-                        <input name="amount" className="ticket-input" type="number" min="0" max="99999999.99" step="0.01"
-                          defaultValue={selectedPrice.amount} required readOnly={!esAdmin || selectedPrice.available === 0} /></label>
-                      {esAdmin && <button type="submit" className="ticket-button" disabled={saving || selectedPrice.available === 0}>Guardar tarifa</button>}
-                    </form>}
+                      <label><span className="ticket-label">Aforo de la zona</span>
+                        <input name="capacity" className="ticket-input" type="number" min={0} max={maxZoneCapacity}
+                          defaultValue={selectedPrice?.capacity ?? 0} required readOnly={!esAdmin} disabled={saving} /></label>
+                      <label><span className="ticket-label">Tarifa por asiento (MXN)</span>
+                        <input name="amount" className="ticket-input" type="number" min={0} max={maxSeatPrice} step="0.01"
+                          defaultValue={selectedPrice?.amount ?? 700} required readOnly={!esAdmin} disabled={saving} /></label>
+                      {esAdmin && <button type="submit" className="ticket-button sm:col-span-2" disabled={saving}>Guardar aforo y tarifa</button>}
+                    </form>
                   </>}
               </div>
             ) : <form className="grid gap-4" onSubmit={submit}>
@@ -267,6 +312,21 @@ export default function AdminEvents() {
                   <label><span className="ticket-label">Ciudad</span><input className="ticket-input" value={draft.city} onChange={event => update('city', event.target.value)} maxLength={100} required /></label>
                 </div>
                 <label><span className="ticket-label">Fecha y hora local</span><input type="datetime-local" className="ticket-input" value={draft.startsAt} onChange={event => update('startsAt', event.target.value)} required /></label>
+                {!draft.id && <div className="grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-2">
+                  <label className="sm:col-span-2"><span className="ticket-label">Zona inicial</span>
+                    <select className="ticket-select" value={initialZone} onChange={event => setInitialZone(event.target.value)}>
+                      {mapZones.map(zone => <option value={zone} key={zone}>{zone}</option>)}
+                    </select>
+                  </label>
+                  <label><span className="ticket-label">Aforo de la zona</span>
+                    <input className="ticket-input" type="number" min={1} max={maxZoneCapacity} value={initialCapacity}
+                      onChange={event => setInitialCapacity(event.target.value)} required />
+                  </label>
+                  <label><span className="ticket-label">Tarifa por asiento (MXN)</span>
+                    <input className="ticket-input" type="number" min={0} max={maxSeatPrice} step="0.01" value={initialAmount}
+                      onChange={event => setInitialAmount(event.target.value)} required />
+                  </label>
+                </div>}
               </fieldset>
               {esAdmin && <button type="submit" className="ticket-button" disabled={saving || checkingCover}>
                 <Save size={15} /> {checkingCover ? 'Comprobando imagen…' : saving ? 'Guardando…' : draft.id ? 'Guardar cambios' : 'Publicar evento'}
@@ -279,6 +339,17 @@ export default function AdminEvents() {
               onError={() => setBrokenCover(currentCover)} className="mt-3 h-40 w-full rounded-lg object-cover" />
               : <p className="mt-3 text-sm text-slate-500">{draft.image ? 'Comprueba el enlace para ver la portada.' : 'Sin portada'}</p>}
             <p className="mt-4 text-sm text-slate-600">{draft.prices === null ? 'Inventario no disponible' : `${draft.prices.reduce((total, item) => total + item.available, 0)} asientos disponibles`}</p>
+            {esAdmin && draft.id && <div className="mt-4 border-t border-slate-200 pt-4">
+              {confirmDelete ? <div role="group" aria-label="Confirmar eliminación del evento" className="grid gap-3">
+                <p className="text-sm">El evento se retirará del catálogo. Las órdenes existentes se conservarán.</p>
+                <div className="flex flex-wrap gap-2">
+                  <button className="ticket-button secondary" type="button" disabled={saving} onClick={() => setConfirmDelete(false)}>Conservar evento</button>
+                  <button className="ticket-button secondary" type="button" disabled={saving} onClick={() => void removeEvent()}>Confirmar eliminación</button>
+                </div>
+              </div> : <button className="ticket-button secondary" type="button" disabled={saving || checkingCover} onClick={() => setConfirmDelete(true)}>
+                <Trash2 size={15} /> Eliminar evento
+              </button>}
+            </div>}
           </aside>
         </div>}
     </>}
