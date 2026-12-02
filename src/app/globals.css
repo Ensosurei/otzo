@@ -85,9 +85,9 @@ body:has(.ticket-header) .theme-fallback { display:none; }
 .seat-option:hover:not(:disabled) { transform:translateY(-2px); }
 .seat-option[aria-pressed="true"] { background:#75439a; color:white; border-color:#75439a; }
 .seat-option:disabled { opacity:.47; cursor:not-allowed; }
-.receipt-summary { display:grid; grid-template-columns:minmax(180px,30%) minmax(0,1fr); align-items:start; }
-.receipt-cover { display:grid; place-items:center; height:190px; overflow:hidden; background:var(--ticket-purple-soft); color:var(--ticket-purple); }
-.receipt-cover img { display:block; width:100%; height:190px; object-fit:cover; }
+.receipt-summary { display:grid; grid-template-columns:minmax(180px,30%) minmax(0,1fr); }
+.receipt-cover { position:relative; display:grid; place-items:center; min-height:190px; overflow:hidden; background:var(--ticket-purple-soft); color:var(--ticket-purple); }
+.receipt-cover img { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; }
 .receipt-details { background:var(--ticket-surface); min-width:0; }
 .purchase-countdown { position:sticky; top:8px; z-index:20; max-width:680px; margin-top:14px; color:var(--ticket-purple); }
 .purchase-time { font-size:clamp(30px,6vw,44px); font-weight:800; line-height:1; font-variant-numeric:tabular-nums; }
