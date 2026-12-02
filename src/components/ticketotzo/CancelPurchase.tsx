@@ -56,7 +56,7 @@ export function CancelPurchase({ target, disabled, cancelling, onCancelling, onC
     }}>
       Cancelar compra
     </button>
-    <dialog ref={dialog} className="ticket-card purchase-cancel-dialog p-6" role="alertdialog" aria-modal="true"
+    <dialog ref={dialog} className="ticket-card purchase-dialog p-6" role="alertdialog" aria-modal="true"
       aria-labelledby={titleId} aria-describedby={descriptionId} onCancel={event => { if (cancelling) event.preventDefault(); }}>
       <h2 className="text-xl font-extrabold" id={titleId}>¿Cancelar la compra?</h2>
       <p className="ticket-subtitle mt-2" id={descriptionId}>

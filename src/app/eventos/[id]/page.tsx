@@ -2,16 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, CalendarDays, MapPin, Ticket } from 'lucide-react';
+import { useParams } from 'next/navigation';
+import { ArrowLeft, CalendarDays, MapPin } from 'lucide-react';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
 import { ZonePicker } from '@/components/ticketotzo/ZonePicker';
+import { PurchaseEntry } from '@/components/ticketotzo/PurchaseEntry';
 import { getEvents, groupByConcert, preferredZone, TicketEvent } from '@/lib/ticket-data';
 import { maxTicketsPerEvent, ticketDateTime } from '@/lib/purchase-data';
 
 export default function EventDetailPage() {
   const params = useParams<{ id: string }>();
-  const router = useRouter();
   const [dates, setDates] = useState<TicketEvent[]>([]);
   const [functionId, setFunctionId] = useState('');
   const [loaded, setLoaded] = useState(false);
@@ -85,9 +85,8 @@ export default function EventDetailPage() {
         <ZonePicker prices={event.prices} selected={zone} onSelect={setZone} />
         {event.inventoryUnavailable && <p className="mt-3 text-sm" role="status">No podemos consultar los asientos ahora. Intenta de nuevo en unos minutos.</p>}
         {!event.inventoryUnavailable && event.available === 0 && <p className="mt-3 text-sm" role="status">Esta función está agotada.</p>}
-        <button className="ticket-button mt-4 w-full" disabled={event.inventoryUnavailable || event.available < 1} onClick={() => {
-          router.push(`/${event.catalogLimited ? 'checkout' : 'fila'}?${new URLSearchParams({ evento: event.id })}`);
-        }}>{event.catalogLimited ? 'Elegir asientos' : 'Entrar a la fila'} <Ticket size={15} /></button>
+        <PurchaseEntry className="mt-4 w-full" eventId={event.id} direct={event.catalogLimited}
+          disabled={event.inventoryUnavailable || event.available < 1} />
       </section>
     </div>
   </TicketFrame>;
