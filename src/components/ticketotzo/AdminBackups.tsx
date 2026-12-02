@@ -5,6 +5,8 @@ import { Download, RefreshCw } from 'lucide-react';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
 import { usePermisos } from '@/lib/permisos';
 import { useToast } from '@/components/ticketotzo/Toasts';
+import { AdminPagination } from '@/components/ticketotzo/AdminPagination';
+import type { pageWindow } from '@/lib/pagination';
 
 const sources = { inventory: 'Inventario y órdenes', catalog: 'Catálogo y boletos', complete: 'Respaldo completo' } as const;
 const formats = { inventory: 'SQL comprimido', catalog: 'JSON comprimido', complete: 'Inventario y catálogo en un ZIP' } as const;
@@ -12,6 +14,7 @@ type Source = keyof typeof sources;
 interface BackupInfo {
   services: { inventory: boolean; catalog: boolean };
   history: { id: string; source: Source; fileName: string; bytes: number; createdAt: string }[] | null;
+  pagination: ReturnType<typeof pageWindow> | null;
 }
 
 export default function AdminBackups() {
@@ -21,10 +24,10 @@ export default function AdminBackups() {
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState<Source | null>(null);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (page = 1) => {
     setLoading(true);
     try {
-      const response = await fetch('/api/backup', { cache: 'no-store' });
+      const response = await fetch(`/api/backup?pagina=${page}`, { cache: 'no-store' });
       if (!response.ok) throw new Error();
       setData(await response.json());
     } catch {
@@ -90,7 +93,7 @@ export default function AdminBackups() {
       <div className="my-5 flex flex-wrap items-center justify-between gap-3">
         <p className="ticket-subtitle">Genera y descarga copias de los datos del proyecto.</p>
         <button type="button" className="ticket-button secondary" disabled={loading || !!working}
-          onClick={() => void refresh()}><RefreshCw size={15} /> Actualizar</button>
+          onClick={() => void refresh(data?.pagination?.page)}><RefreshCw size={15} /> Actualizar</button>
       </div>
       <div className="concert-grid">
         {(Object.keys(sources) as Source[]).map(source => <section className="ticket-card p-5" key={source}>
@@ -112,6 +115,8 @@ export default function AdminBackups() {
             {esAdmin && <td><button type="button" className="ticket-button secondary" onClick={() => void download(item)}><Download size={14} /> Descargar</button></td>}
           </tr>)}</tbody>
         </table> : <p className="text-sm text-slate-500">{loading ? 'Cargando historial…' : data?.history ? 'Aún no hay respaldos guardados.' : 'No pudimos consultar el historial.'}</p>}
+        {data?.pagination && <AdminPagination label="Páginas del historial de respaldos" page={data.pagination.page}
+          pages={data.pagination.pages} onPage={page => void refresh(page)} busy={loading || !!working} />}
       </section>
     </>}
   </TicketFrame>;

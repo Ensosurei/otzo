@@ -4,6 +4,7 @@ import { getSessionAccount } from '@/lib/auth-session';
 import { getMongoDb } from '@/lib/mongodb';
 import { getTicketSql } from '@/lib/ticket-sql';
 import { BackupLimitError, BackupUnavailableError, createArchive } from '@/lib/ticket-backup';
+import { adminPageSize, pageWindow } from '@/lib/pagination';
 
 const noStore = { 'Cache-Control': 'no-store' };
 
@@ -27,7 +28,8 @@ function accessDenied(account: Awaited<ReturnType<typeof getSessionAccount>>, al
 
 export async function GET(request: Request) {
   try {
-    const id = new URL(request.url).searchParams.get('id');
+    const params = new URL(request.url).searchParams;
+    const id = params.get('id');
     const denied = accessDenied(await getSessionAccount(), !id);
     if (denied) return denied;
     const db = getTicketSql();
@@ -37,13 +39,20 @@ export async function GET(request: Request) {
       return rows[0] ? download(rows[0].file_name, rows[0].content) : Response.json({ error: 'Respaldo no encontrado.' }, { status: 404 });
     }
     const [history, catalog] = await Promise.allSettled([
-      db.query<RowDataPacket[]>(`SELECT id, source, file_name AS fileName, size_bytes AS bytes,
-        DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS createdAt FROM ticket_backups ORDER BY created_at DESC, id DESC LIMIT 30`),
+      (async () => {
+        const [count] = await db.query<RowDataPacket[]>('SELECT COUNT(*) AS total FROM ticket_backups');
+        const pagination = pageWindow(Number(count[0].total), Number(params.get('pagina') ?? 1));
+        const [rows] = await db.query<RowDataPacket[]>(`SELECT id, source, file_name AS fileName, size_bytes AS bytes,
+          DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS createdAt FROM ticket_backups
+          ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`, [adminPageSize, pagination.offset]);
+        return { rows, pagination };
+      })(),
       getMongoDb().then(database => database.command({ ping: 1 })),
     ]);
     return Response.json({
       services: { inventory: history.status === 'fulfilled', catalog: catalog.status === 'fulfilled' },
-      history: history.status === 'fulfilled' ? history.value[0] : null,
+      history: history.status === 'fulfilled' ? history.value.rows : null,
+      pagination: history.status === 'fulfilled' ? history.value.pagination : null,
     }, { headers: noStore });
   } catch {
     return unavailable();

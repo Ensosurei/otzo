@@ -10,6 +10,7 @@ import { fallbackEventImage, invalidateCatalog, preferredZone } from '@/lib/tick
 import { usePermisos } from '@/lib/permisos';
 import { parseCoverLink } from '@/lib/cover-link';
 import { useToast } from '@/components/ticketotzo/Toasts';
+import { AdminEventFilters } from '@/components/ticketotzo/AdminEventFilters';
 
 const tabs = ['Eventos', 'Recintos', 'Tarifas'] as const;
 type Tab = typeof tabs[number];
@@ -181,9 +182,9 @@ export default function AdminEvents() {
     ) : <>
       {!loading && !loadFailed && <section className="mt-6" aria-labelledby="admin-catalog">
         <h2 className="mb-3 font-extrabold" id="admin-catalog">Eventos del catálogo</h2>
-        {events.length === 0 ? <p className="ticket-subtitle">Aún no hay eventos registrados.</p> :
+        <AdminEventFilters events={events}>{filtered =>
           <div className="concert-grid">
-            {events.map(event => <article className="ticket-card flex flex-col overflow-hidden" key={event.id}>
+            {filtered.map(event => <article className="ticket-card flex flex-col overflow-hidden" key={event.id}>
               <img className="aspect-[16/9] w-full object-cover" src={event.image || fallbackEventImage} alt="" />
               <div className="flex flex-1 flex-col p-4">
                 <h3 className="font-extrabold">{event.title}</h3>
@@ -196,6 +197,7 @@ export default function AdminEvents() {
               </div>
             </article>)}
           </div>}
+        </AdminEventFilters>
       </section>}
       <div id="event-editor-toolbar" className="ticket-card my-5 flex scroll-mt-5 flex-wrap items-center justify-between gap-3 p-4">
         {editorOpen && <nav aria-label="Secciones del evento" className="category-tabs">

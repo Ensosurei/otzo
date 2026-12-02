@@ -33,7 +33,7 @@ function failed() {
   return Response.json({ error: 'No pudimos completar la operación. Inténtalo de nuevo.' }, { status: 503 });
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const account = await getSessionAccount();
     if (!account || !['Administrador', 'Auditor'].includes(account.rol)) {
@@ -41,10 +41,11 @@ export async function GET() {
     }
 
     const db = await getMongoDb();
+    const summary = new URL(request.url).searchParams.get('resumen') === '1';
     const [events, venues, inventory] = await Promise.all([
       db.collection<EventDoc>('events').find({}).sort({ startsAt: 1 }).toArray(),
       db.collection<VenueDoc>('venues').find({}).toArray(),
-      getTicketSql().query<RowDataPacket[]>(
+      summary ? Promise.resolve(null) : getTicketSql().query<RowDataPacket[]>(
         `SELECT event_id, zone_name, COALESCE(MIN(CASE WHEN ${seatAvailable} THEN price_amount END), MIN(price_amount)) AS price, SUM(${seatAvailable}) AS available,
           COUNT(*) AS capacity FROM ticket_seats GROUP BY event_id, zone_name`,
       ).then(([rows]) => rows).catch(() => null),
