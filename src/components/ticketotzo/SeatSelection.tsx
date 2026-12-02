@@ -11,6 +11,7 @@ import { PurchaseCountdown, useCountdown } from '@/components/ticketotzo/Purchas
 import { SeatRows } from '@/components/ticketotzo/SeatRows';
 import { CancelPurchase } from '@/components/ticketotzo/CancelPurchase';
 import { maxTicketsPerEvent, ticketDateTime } from '@/lib/purchase-data';
+import { purchaseContinuation, purchaseLogin } from '@/lib/purchase-login';
 import { getEvent, invalidateCatalog, money, readSeats, type EventSeat, type TicketEvent } from '@/lib/ticket-data';
 
 type SeatChoice = EventSeat & { zone: string };
@@ -209,7 +210,7 @@ export function SeatSelection({ eventId }: { eventId: string }) {
           {busy ? 'Apartando…' : unavailable ? 'Verificar apartado' : 'Continuar al pago'} <ArrowRight size={16} aria-hidden />
         </button>
         {needsLogin && <Link className="ticket-button secondary mt-3 w-full"
-          href={`/login?${new URLSearchParams({ continuar: `/checkout?evento=${encodeURIComponent(eventId)}` })}`}>Iniciar sesión</Link>}
+          href={purchaseLogin(purchaseContinuation('/checkout', { evento: eventId }))}>Iniciar sesión</Link>}
         <CancelPurchase target={needsLogin ? null : { eventId }} disabled={busy || (!needsLogin && !clockError && deadline === null)}
           cancelling={cancelling} onCancelling={setCancelling} onCancelled={() => { leaving.current = true; }} />
       </aside>

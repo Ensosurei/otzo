@@ -4,6 +4,7 @@ import { useState, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, ArrowRight, Eye, EyeOff, LockKeyhole, Mail } from 'lucide-react';
 import { TicketLogo } from '@/components/ticketotzo/TicketHeader';
+import { safePurchaseContinuation } from '@/lib/purchase-login';
 
 interface LoginUser { id: number; username: string; correo: string; rol?: string; estado?: string; [key: string]: unknown }
 
@@ -29,8 +30,7 @@ export default function LoginPage() {
       if (!response.ok) throw new Error(result.error || 'No pudimos iniciar sesión.');
       const account: LoginUser = result;
       localStorage.setItem('usuario_otzo', JSON.stringify(account));
-      const next = new URLSearchParams(window.location.search).get('continuar');
-      const safeDestination = next && /^\/(asientos|checkout)\?/.test(next) ? next : null;
+      const safeDestination = safePurchaseContinuation(new URLSearchParams(window.location.search).get('continuar'));
       router.replace(account.rol === 'Administrador' || account.rol === 'Auditor' ? '/admin/monitoreo' : safeDestination ?? '/');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No pudimos conectar con el servicio. Intenta de nuevo.');

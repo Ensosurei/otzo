@@ -89,7 +89,7 @@ export default function InicioPage() {
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                   <span className="text-xs font-semibold">{event.inventoryUnavailable ? 'Disponibilidad por confirmar' : startingAt === null ? 'Sin disponibilidad' : `Desde ${money(startingAt)} MXN`}</span>
                   {count === 1 && event.catalogLimited && !event.inventoryUnavailable && startingAt !== null
-                    ? <Link className="ticket-button" href={`/checkout?${new URLSearchParams({ evento: event.id })}`}>Elegir asientos <Ticket size={15} /></Link>
+                    ? <Link className="ticket-button" prefetch={false} href={`/checkout?${new URLSearchParams({ evento: event.id })}`}>Elegir asientos <Ticket size={15} /></Link>
                     : <Link className="ticket-button" href={`/eventos/${event.id}`}>Ver evento <Ticket size={15} /></Link>}
                 </div>
               </div>
