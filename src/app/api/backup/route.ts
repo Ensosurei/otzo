@@ -1,9 +1,16 @@
 import { NextResponse } from 'next/server';
 import mysql from 'mysql2/promise';
 import zlib from 'zlib';
+import { getSessionAccount } from '@/lib/auth-session';
 
 export async function GET() {
   try {
+    const account = await getSessionAccount();
+    if (!account) return NextResponse.json({ error: 'Inicia sesión.' }, { status: 401 });
+    if (account.rol !== 'Administrador') {
+      return NextResponse.json({ error: 'Acceso denegado.' }, { status: 403 });
+    }
+
     const host = process.env.TIDB_HOST;
     const user = process.env.TIDB_USER;
     const password = process.env.TIDB_PASSWORD;

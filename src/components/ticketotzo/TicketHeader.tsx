@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { LogOut, Ticket, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { endSession } from '@/lib/auth-client';
 
 export function TicketLogo() {
   return (
@@ -18,9 +19,13 @@ export function TicketHeader({ admin = false }: { admin?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
 
-  function logout() {
-    localStorage.removeItem('usuario_otzo');
-    router.push('/');
+  async function logout() {
+    try {
+      await endSession();
+      router.push('/');
+    } catch {
+      window.alert('No pudimos cerrar la sesión. Intenta de nuevo.');
+    }
   }
 
   return (
