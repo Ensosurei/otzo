@@ -7,6 +7,7 @@ import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
 import { AdminEventFilters } from '@/components/ticketotzo/AdminEventFilters';
 import { AdminPagination } from '@/components/ticketotzo/AdminPagination';
 import { money } from '@/lib/ticket-data';
+import { ticketDateTime } from '@/lib/purchase-data';
 import { usePermisos } from '@/lib/permisos';
 import { adminPageSize, pageWindow } from '@/lib/pagination';
 import type { AdminEvent } from '@/lib/admin-event';
@@ -27,7 +28,8 @@ interface Operations {
   holdCounts?: Tally[];
   pagination?: ReturnType<typeof pageWindow>;
 }
-type EventSummary = Pick<AdminEvent, 'id' | 'title' | 'artist' | 'venue' | 'city' | 'image' | 'archived'> & { category?: AdminEvent['category'] };
+type EventSummary = Pick<AdminEvent, 'id' | 'title' | 'artist' | 'venue' | 'city' | 'image' | 'archived'>
+  & Partial<Pick<AdminEvent, 'category' | 'startsAt'>>;
 
 const statusLabels = {
   RESERVED: 'Apartada', PAYMENT_RETRY: 'Pago pendiente', PAID: 'Pagada', CANCELLED: 'Cancelada', EXPIRED: 'Expirada',
@@ -74,6 +76,7 @@ function EventCards({ events, stock, orders, holds, section }: {
             {event.category && <p className="ticket-eyebrow">{event.category}</p>}
             <h3 className="text-lg font-extrabold">{event.title}</h3>
             {event.artist && <p className="ticket-subtitle">{event.artist}</p>}
+            {event.startsAt && <p className="ticket-subtitle">{ticketDateTime(Date.parse(event.startsAt))}</p>}
           </div>
           <dl className="flex flex-wrap gap-x-5 gap-y-2 border-y border-slate-100 py-3">
             {counts.map(([label, value]) => <div key={label}>
@@ -183,7 +186,9 @@ export default function TicketAdminPage({ section, eventId }: { section: View; e
     return () => controller.abort();
   }, [allowed, cargado, refresh]);
 
-  const names = new Map(catalog.map(event => [event.id, event.title]));
+  const names = new Map(catalog.map(event => [
+    event.id, event.startsAt ? `${event.title} · ${ticketDateTime(Date.parse(event.startsAt))}` : event.title,
+  ]));
   const stock = new Map((data?.inventory ?? []).map(item => [item.eventId, item]));
   const orderCounts = new Map((data?.orderCounts ?? []).map(item => [item.eventId, item.total]));
   const holdCounts = new Map((data?.holdCounts ?? []).map(item => [item.eventId, item.total]));

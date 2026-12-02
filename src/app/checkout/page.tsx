@@ -12,7 +12,7 @@ import { PurchaseCountdown, useCountdown } from '@/components/ticketotzo/Purchas
 import { CancelPurchase } from '@/components/ticketotzo/CancelPurchase';
 import { describeDemoCard, identifyDemoCard } from '@/lib/demo-cards';
 import { getEvent, money, invalidateCatalog } from '@/lib/ticket-data';
-import type { TicketOrder } from '@/lib/purchase-data';
+import { ticketDateTime, type TicketOrder } from '@/lib/purchase-data';
 
 export default function CheckoutPage() {
   return <Suspense fallback={<TicketFrame><p className="ticket-subtitle">Abriendo tu compra…</p></TicketFrame>}><CheckoutSteps /></Suspense>;
@@ -32,6 +32,7 @@ function Payment({ code }: { code: string }) {
   const router = useRouter();
   const [order, setOrder] = useState<TicketOrder | null>(null);
   const [title, setTitle] = useState('');
+  const [startsAt, setStartsAt] = useState<number>();
   const [cover, setCover] = useState('');
   const [savedCardId, setSavedCardId] = useState<string | null>(null);
   const [useSaved, setUseSaved] = useState(true);
@@ -74,6 +75,7 @@ function Payment({ code }: { code: string }) {
   useEffect(() => {
     if (eventId) void getEvent(eventId).then(event => {
       setTitle(event?.title ?? '');
+      setStartsAt(event?.startsAt);
       setCover(event?.image ?? '');
     }).catch(() => {});
   }, [eventId]);
@@ -147,6 +149,7 @@ function Payment({ code }: { code: string }) {
       <CircleCheck className="purchase-check mx-auto mb-4" size={52} aria-hidden />
       <h1 className="ticket-title">Compra confirmada</h1>
       {title && <p className="mt-2 font-bold">{title}</p>}
+      {startsAt && <p className="ticket-subtitle mt-1">{ticketDateTime(startsAt)}</p>}
       <p className="ticket-subtitle my-3 break-all">Folio {order.code}</p>
       {pendingTicket && <p role="status">Tu boleto digital se está sincronizando. Conserva tu folio.</p>}
       <Link href={`/boletos?orden=${encodeURIComponent(order.code)}`} className="ticket-button mt-5">Ver mis entradas</Link>
@@ -190,6 +193,7 @@ function Payment({ code }: { code: string }) {
       {cover && <img src={cover} alt="" className="aspect-[3/1] w-full object-cover" />}
       <div className="p-5">
       <h2 className="text-lg font-extrabold">{title || 'Tu selección'}</h2>
+      {startsAt && <p className="ticket-subtitle mt-1">{ticketDateTime(startsAt)}</p>}
       <dl className="mt-5 space-y-2 border-y border-slate-100 py-4">
         {order.seats.map(seat => <div key={seat.id} className="flex justify-between text-sm">
           <dt>{seat.zone} · {seat.label}</dt><dd>{money(seat.amount)} MXN</dd>

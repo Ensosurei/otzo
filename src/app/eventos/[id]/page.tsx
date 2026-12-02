@@ -6,27 +6,31 @@ import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, CalendarDays, MapPin, Ticket } from 'lucide-react';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
 import { ZonePicker } from '@/components/ticketotzo/ZonePicker';
-import { getEvent, preferredZone, TicketEvent } from '@/lib/ticket-data';
-import { maxTicketsPerEvent } from '@/lib/purchase-data';
+import { getEvents, groupByConcert, preferredZone, TicketEvent } from '@/lib/ticket-data';
+import { maxTicketsPerEvent, ticketDateTime } from '@/lib/purchase-data';
 
 export default function EventDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const [event, setEvent] = useState<TicketEvent | null>(null);
+  const [dates, setDates] = useState<TicketEvent[]>([]);
+  const [functionId, setFunctionId] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [zone, setZone] = useState('');
+  const event = dates.find(item => item.id === functionId);
 
   useEffect(() => {
     let active = true;
     setLoaded(false);
-    setEvent(null);
-    getEvent(params.id).then(value => {
+    setDates([]);
+    getEvents().then(catalog => {
       if (!active) return;
-      setEvent(value);
+      const direct = catalog.find(item => item.id === params.id);
+      const functions = groupByConcert(catalog).get(direct?.seriesId ?? params.id) ?? [];
+      const value = direct ?? functions.find(item => item.available > 0) ?? functions[0];
+      setDates(functions);
+      setFunctionId(value?.id ?? '');
       setZone(preferredZone(value?.prices ?? []));
-    }).catch(() => {
-      if (active) setEvent(null);
-    }).finally(() => { if (active) setLoaded(true); });
+    }).catch(() => {}).finally(() => { if (active) setLoaded(true); });
     return () => { active = false; };
   }, [params.id]);
 
@@ -46,7 +50,7 @@ export default function EventDetailPage() {
           <p className="ticket-eyebrow">{event.category}{event.isDemo ? ' · Concierto demo' : ''}</p>
           <h2 className="mt-2 text-2xl font-extrabold">{event.title}</h2>
           <p className="mt-1 text-sm text-slate-500">{event.artist}</p>
-          <div className="mt-6 flex flex-wrap gap-5 text-xs text-slate-600"><span className="inline-flex items-center gap-2"><CalendarDays size={16} />{event.date}</span><span className="inline-flex items-center gap-2"><MapPin size={16} />{event.venue} · {event.city}</span></div>
+          <div className="mt-6 flex flex-wrap gap-5 text-xs text-slate-600"><span className="inline-flex items-center gap-2"><CalendarDays size={16} />{event.startsAt ? ticketDateTime(event.startsAt) : event.date}</span><span className="inline-flex items-center gap-2"><MapPin size={16} />{event.venue} · {event.city}</span></div>
         </div>
       </div>
     </article>
@@ -57,15 +61,30 @@ export default function EventDetailPage() {
         <div className="mt-4 grid gap-4 text-xs leading-relaxed text-slate-500">
           <p><strong className="block text-slate-700">Tiempo de compra</strong>Tienes cinco minutos desde que abres la selección de asientos. Si pasas al pago a tiempo, cuentas con dos minutos adicionales.</p>
           <p><strong className="block text-slate-700">Cancelaciones y cambios</strong>Puedes cancelar antes de pagar. Una vez confirmado el pago, no se admiten cambios ni devoluciones.</p>
-          <p><strong className="block text-slate-700">Límite de boletos</strong>Puedes comprar hasta {maxTicketsPerEvent} boletos por cuenta para este concierto.</p>
+          <p><strong className="block text-slate-700">Límite de boletos</strong>Puedes comprar hasta {maxTicketsPerEvent} boletos por cuenta para esta función.</p>
           <p><strong className="block text-slate-700">Cancelación del evento</strong>Si el evento se cancela, se procederá al reembolso del costo nominal del boleto.</p>
         </div>
       </section>
 
       <section className="ticket-card p-5 sm:p-6">
+        {dates.length > 1 && <label className="mb-4 block">
+          <span className="ticket-label" id="event-function-label">Fecha y hora</span>
+          <select className="ticket-select" aria-labelledby="event-function-label" value={event.id} onChange={change => {
+            const selected = dates.find(item => item.id === change.target.value);
+            if (!selected) return;
+            setFunctionId(selected.id);
+            setZone(preferredZone(selected.prices, zone));
+          }}>
+            {dates.map(date => <option key={date.id} value={date.id}>
+              {date.startsAt ? ticketDateTime(date.startsAt) : date.date}{date.venue ? ` · ${date.venue}` : ''}
+              {!date.inventoryUnavailable && date.available === 0 ? ' · Agotada' : ''}
+            </option>)}
+          </select>
+        </label>}
         <div className="flex items-center justify-between"><h3 className="font-extrabold">Precios por zona</h3><span className="text-[10px] text-slate-500">MXN por boleto</span></div>
         <ZonePicker prices={event.prices} selected={zone} onSelect={setZone} />
         {event.inventoryUnavailable && <p className="mt-3 text-sm" role="status">No podemos consultar los asientos ahora. Intenta de nuevo en unos minutos.</p>}
+        {!event.inventoryUnavailable && event.available === 0 && <p className="mt-3 text-sm" role="status">Esta función está agotada.</p>}
         <button className="ticket-button mt-4 w-full" disabled={event.inventoryUnavailable || event.available < 1} onClick={() => {
           router.push(`/${event.catalogLimited ? 'checkout' : 'fila'}?${new URLSearchParams({ evento: event.id })}`);
         }}>{event.catalogLimited ? 'Elegir asientos' : 'Entrar a la fila'} <Ticket size={15} /></button>

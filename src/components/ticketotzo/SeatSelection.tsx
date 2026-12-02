@@ -10,7 +10,7 @@ import { useToast } from '@/components/ticketotzo/Toasts';
 import { PurchaseCountdown, useCountdown } from '@/components/ticketotzo/PurchaseCountdown';
 import { SeatRows } from '@/components/ticketotzo/SeatRows';
 import { CancelPurchase } from '@/components/ticketotzo/CancelPurchase';
-import { maxTicketsPerEvent } from '@/lib/purchase-data';
+import { maxTicketsPerEvent, ticketDateTime } from '@/lib/purchase-data';
 import { getEvent, invalidateCatalog, money, readSeats, type EventSeat, type TicketEvent } from '@/lib/ticket-data';
 
 type SeatChoice = EventSeat & { zone: string };
@@ -165,7 +165,7 @@ export function SeatSelection({ eventId }: { eventId: string }) {
     : undefined} onLeave={() => { leaving.current = true; }}><div className="purchase-enter">
     <p className="ticket-eyebrow">Compra · Paso 1 de 2</p>
     <h1 className="ticket-title">Elige tus asientos</h1>
-    <p className="ticket-subtitle mb-5">{event.title}</p>
+    <p className="ticket-subtitle mb-5">{event.title}{event.startsAt ? ` · ${ticketDateTime(event.startsAt)}` : ''}</p>
     {seconds !== null && <PurchaseCountdown seconds={seconds} label="Tiempo para elegir tus asientos" />}
     {clockError && <div className="mb-4">
       <p className="ticket-subtitle" role="status">No pudimos iniciar el temporizador.</p>
@@ -192,7 +192,7 @@ export function SeatSelection({ eventId }: { eventId: string }) {
       <aside className="ticket-card self-start p-5 sm:sticky sm:top-4">
         <h2 className="font-extrabold">Tu selección</h2>
         <p className="ticket-subtitle" aria-live="polite">{choices.length} de {limit} asientos</p>
-        {limit === 0 && <p className="mt-3 text-sm">Ya alcanzaste el límite de {maxTicketsPerEvent} boletos para este evento entre tus entradas y apartados activos.</p>}
+        {limit === 0 && <p className="mt-3 text-sm">Ya alcanzaste el límite de {maxTicketsPerEvent} boletos para esta función entre tus entradas y apartados activos.</p>}
         {limit > 0 && limit < maxTicketsPerEvent && <p className="mt-3 text-sm">Tus entradas y apartados activos cuentan para el límite de {maxTicketsPerEvent} boletos.</p>}
         {!choices.length && <p className="mt-4 text-sm text-slate-500">Elige una zona y añade tus asientos.</p>}
         <ul className="my-3 divide-y divide-slate-100">

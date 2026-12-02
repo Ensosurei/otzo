@@ -1,9 +1,23 @@
 import 'server-only';
 
-import type { RowDataPacket } from 'mysql2/promise';
-import { withTicketTransaction } from '@/lib/ticket-sql';
+import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import { getTicketSql, withTicketTransaction } from '@/lib/ticket-sql';
 
 export class InventoryConflict extends Error {}
+
+export async function copyFunctionInventory(sourceId: string, eventId: string, venueId: string) {
+  const [result] = await getTicketSql().execute<ResultSetHeader>(
+    `INSERT INTO ticket_seats (event_id, venue_id, section_id, zone_name, row_label, seat_number, price_amount, currency)
+     SELECT ?, ?, s.section_id, s.zone_name, s.row_label, s.seat_number,
+      CASE WHEN s.status = 'SOLD' THEN COALESCE(p.current_price, s.price_amount) ELSE s.price_amount END, s.currency
+     FROM ticket_seats s JOIN (
+       SELECT zone_name, MIN(CASE WHEN status <> 'SOLD' THEN price_amount END) AS current_price
+       FROM ticket_seats WHERE event_id = ? GROUP BY zone_name
+     ) p ON p.zone_name = s.zone_name WHERE s.event_id = ?`,
+    [eventId, venueId, sourceId, sourceId],
+  );
+  return result.affectedRows > 0;
+}
 
 const seatsPerRow = 20;
 

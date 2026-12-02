@@ -7,6 +7,7 @@ import { Activity, UsersRound } from 'lucide-react';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
 import { StadiumMap } from '@/components/ticketotzo/StadiumMap';
 import { getEvent, type TicketEvent, type ZonePrice } from '@/lib/ticket-data';
+import { ticketDateTime } from '@/lib/purchase-data';
 
 const queueSize = 10_000;
 const waitMs = 60_000;
@@ -85,7 +86,7 @@ export default function FilaPage() {
     onLeave={() => sessionStorage.removeItem(`otzo-queue-v2:${id}`)}>
     <div className="purchase-enter">
       <h1 className="ticket-title">Fila virtual</h1>
-      <p className="ticket-subtitle mb-6">{event?.title || 'Tu próximo evento'}</p>
+      <p className="ticket-subtitle mb-6">{event?.title || 'Tu próximo evento'}{event?.startsAt ? ` · ${ticketDateTime(event.startsAt)}` : ''}</p>
       <div className="admin-grid">
         <section className="ticket-card self-start overflow-hidden p-6">
           {event?.image && <img src={event.image} alt="" className="mb-5 aspect-[3/1] w-full rounded-xl object-cover" />}

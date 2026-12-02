@@ -5,7 +5,8 @@ import { Plus, Save, Trash2, X } from 'lucide-react';
 import { StadiumMap } from '@/components/ticketotzo/StadiumMap';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
 import { maxSeatPrice, maxZoneCapacity, type AdminEvent } from '@/lib/admin-event';
-import { fallbackEventImage, invalidateCatalog } from '@/lib/ticket-data';
+import { fallbackEventImage, groupByConcert, invalidateCatalog } from '@/lib/ticket-data';
+import { ticketDateTime } from '@/lib/purchase-data';
 import { usePermisos } from '@/lib/permisos';
 import { parseCoverLink } from '@/lib/cover-link';
 import { useToast } from '@/components/ticketotzo/Toasts';
@@ -65,6 +66,7 @@ export default function AdminEvents() {
   const [initialCapacity, setInitialCapacity] = useState('');
   const [initialAmount, setInitialAmount] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [newFunction, setNewFunction] = useState(false);
   const [checkingCover, setCheckingCover] = useState(false);
   const [verifiedCover, setVerifiedCover] = useState<{ input: string; url: string } | null>(null);
   const [brokenCover, setBrokenCover] = useState('');
@@ -74,6 +76,9 @@ export default function AdminEvents() {
   const selectedZone = priceZone || draft.prices?.[0]?.zone || 'General B';
   const selectedPrice = draft.prices?.find(item => item.zone === selectedZone);
   const zoneOptions = [...new Set([...(draft.prices ?? []).map(item => item.zone), ...(esAdmin ? mapZones : [])])];
+  const concerts = groupByConcert(events);
+  const selectedConcert = draft.seriesId ?? draft.id;
+  const functions = concerts.get(selectedConcert) ?? [];
 
   const refresh = useCallback(async (selectId?: string) => {
     setLoading(true);
@@ -105,14 +110,15 @@ export default function AdminEvents() {
     setDraft(current => ({ ...current, [key]: value }));
   }
 
-  function edit(event: AdminEvent) {
+  function edit(event: AdminEvent, section: Tab = 'Eventos') {
     setDraft(eventDraft(event));
-    setTab('Eventos');
+    setTab(section);
     setPriceZone('');
     setInitialZone('General B');
     setInitialCapacity('');
     setInitialAmount('');
     setConfirmDelete(false);
+    setNewFunction(false);
     setEditorOpen(true);
     setVerifiedCover(null);
   }
@@ -126,14 +132,21 @@ export default function AdminEvents() {
       const result = await response.json();
       if (!response.ok) {
         notify('error', result.error || 'No pudimos guardar los cambios.');
-        if (data.action === 'event' && !data.id && result.id) {
+        if (((data.action === 'event' && !data.id) || data.action === 'function') && result.id) {
+          setNewFunction(false);
           setPriceZone(initialZone);
           setTab('Tarifas');
           await refresh(result.id);
         }
         return;
       }
-      notify('success', data.action === 'inventory' ? 'Aforo y tarifa actualizados.' : data.id ? 'Cambios guardados.' : 'Evento publicado.');
+      if (data.action === 'function') {
+        setNewFunction(false);
+        setTab('Tarifas');
+        setPriceZone('');
+      }
+      notify('success', data.action === 'function' ? 'Función publicada.'
+        : data.action === 'inventory' ? 'Aforo y tarifa actualizados.' : data.id ? 'Cambios guardados.' : 'Evento publicado.');
       invalidateCatalog();
       await refresh(result.id);
     } catch {
@@ -153,7 +166,7 @@ export default function AdminEvents() {
       setEditorOpen(false);
       invalidateCatalog();
       await refresh();
-      notify('success', 'Evento eliminado del catálogo.');
+      notify('success', functions.length > 1 ? 'Función eliminada del catálogo.' : 'Evento eliminado del catálogo.');
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'No pudimos eliminar el evento.');
     } finally {
@@ -221,14 +234,15 @@ export default function AdminEvents() {
     ) : <>
       {!loading && !loadFailed && <section className="mt-6" aria-labelledby="admin-catalog">
         <h2 className="mb-3 font-extrabold" id="admin-catalog">Eventos del catálogo</h2>
-        <AdminEventFilters events={events}>{filtered =>
+        <AdminEventFilters events={[...concerts.values()].map(dates => dates[0])}>{filtered =>
           <div className="concert-grid">
             {filtered.map(event => <article className="ticket-card flex flex-col overflow-hidden" key={event.id}>
               <img className="aspect-[16/9] w-full object-cover" src={event.image || fallbackEventImage} alt="" />
               <div className="flex flex-1 flex-col p-4">
                 <h3 className="font-extrabold">{event.title}</h3>
                 <p className="text-sm text-slate-600">{event.artist}</p>
-                <p className="mb-4 mt-2 text-xs text-slate-500">{event.venue} · {event.city}</p>
+                <p className="mb-4 mt-2 text-xs text-slate-500">{event.venue} · {event.city}
+                  {(concerts.get(event.seriesId ?? event.id)?.length ?? 0) > 1 && ` · ${concerts.get(event.seriesId ?? event.id)?.length} funciones`}</p>
                 <button className="ticket-button secondary mt-auto self-start" type="button" disabled={saving || checkingCover}
                   aria-label={`${esAdmin ? 'Editar' : 'Ver'} ${event.title}`} onClick={() => edit(event)}>
                   {esAdmin ? 'Editar evento' : 'Ver detalles'}
@@ -252,15 +266,26 @@ export default function AdminEvents() {
         : loading ? <p className="ticket-subtitle">Cargando eventos…</p>
         : editorOpen && <div className="admin-grid">
           <section id="event-editor" className="ticket-card scroll-mt-5 p-5">
-            <label><span className="ticket-label">Selecciona un evento</span>
-              <select className="ticket-select mb-5" value={draft.id} disabled={saving || checkingCover} onChange={event => {
-                const item = events.find(value => value.id === event.target.value);
+            <label><span className="ticket-label" id="admin-concert-label">Selecciona un evento</span>
+              <select className="ticket-select mb-5" aria-labelledby="admin-concert-label" value={selectedConcert} disabled={saving || checkingCover} onChange={event => {
+                const item = concerts.get(event.target.value)?.[0];
                 edit(item ?? blankEvent);
               }}>
                 {!draft.id && <option value="">{esAdmin ? 'Nuevo evento' : 'Sin eventos'}</option>}
-                {events.map(event => <option value={event.id} key={event.id}>{event.title}</option>)}
+                {[...concerts].map(([id, dates]) => <option value={id} key={id}>{dates[0].title}</option>)}
               </select>
             </label>
+            {functions.length > 1 && <label>
+              <span className="ticket-label" id="admin-function-label">Función</span>
+              <select className="ticket-select mb-5" aria-labelledby="admin-function-label" value={draft.id} disabled={saving || checkingCover} onChange={event => {
+                const item = functions.find(value => value.id === event.target.value);
+                if (item) edit(item, tab);
+              }}>
+                {functions.map(item => <option key={item.id} value={item.id}>
+                  {item.startsAt ? ticketDateTime(Date.parse(item.startsAt)) : 'Fecha por confirmar'}{item.published ? '' : ' · Sin publicar'}
+                </option>)}
+              </select>
+            </label>}
             {tab === 'Tarifas' ? (
               <div className="grid gap-4">
                 <h2 className="font-extrabold">Aforo y tarifa por zona</h2>
@@ -292,6 +317,7 @@ export default function AdminEvents() {
             ) : <form className="grid gap-4" onSubmit={submit}>
               <fieldset className="grid gap-4" disabled={!esAdmin || saving || checkingCover}>
                 {tab === 'Eventos' ? <>
+                  {functions.length > 1 && <p className="ticket-subtitle">El nombre, artista, categoría, descripción e imagen se comparten entre las funciones.</p>}
                   <label><span className="ticket-label">Nombre del evento</span><input className="ticket-input" value={draft.title} onChange={event => update('title', event.target.value)} maxLength={160} required /></label>
                   <label><span className="ticket-label">Artista</span><input className="ticket-input" value={draft.artist} onChange={event => update('artist', event.target.value)} maxLength={160} required /></label>
                   <label><span className="ticket-label">Categoría</span><select className="ticket-select" value={draft.category} onChange={event => update('category', event.target.value as AdminEvent['category'])}>
@@ -343,15 +369,34 @@ export default function AdminEvents() {
               onError={() => setBrokenCover(currentCover)} className="mt-3 h-40 w-full rounded-lg object-cover" />
               : <p className="mt-3 text-sm text-slate-500">{draft.image ? 'Comprueba el enlace para ver la portada.' : 'Sin portada'}</p>}
             <p className="mt-4 text-sm text-slate-600">{draft.prices === null ? 'Inventario no disponible' : `${draft.prices.reduce((total, item) => total + item.available, 0)} asientos disponibles`}</p>
+            {esAdmin && draft.id && draft.published && <div className="mt-4 border-t border-slate-200 pt-4">
+              {newFunction ? <form className="grid gap-3" onSubmit={event => {
+                event.preventDefault();
+                const startsAt = new Date(String(new FormData(event.currentTarget).get('startsAt')));
+                if (Number.isNaN(startsAt.getTime())) return;
+                void save({ action: 'function', id: draft.id, startsAt: startsAt.toISOString() });
+              }}>
+                <p className="text-sm">Se copiarán el aforo y las tarifas de la función actual. Los asientos de la nueva función estarán disponibles.</p>
+                <label><span className="ticket-label">Fecha y hora de la nueva función</span>
+                  <input className="ticket-input" type="datetime-local" name="startsAt" required disabled={saving} />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <button type="submit" className="ticket-button" disabled={saving || checkingCover}>Publicar función</button>
+                  <button type="button" className="ticket-button secondary" disabled={saving} onClick={() => setNewFunction(false)}>Cerrar</button>
+                </div>
+              </form> : <button className="ticket-button secondary" type="button" disabled={saving || checkingCover} onClick={() => setNewFunction(true)}>
+                <Plus size={15} /> Añadir función
+              </button>}
+            </div>}
             {esAdmin && draft.id && <div className="mt-4 border-t border-slate-200 pt-4">
               {confirmDelete ? <div role="group" aria-label="Confirmar eliminación del evento" className="grid gap-3">
-                <p className="text-sm">El evento se retirará del catálogo. Las órdenes existentes se conservarán.</p>
+                <p className="text-sm">{functions.length > 1 ? 'Esta función se retirará del catálogo.' : 'El evento se retirará del catálogo.'} Las órdenes existentes se conservarán.</p>
                 <div className="flex flex-wrap gap-2">
                   <button className="ticket-button secondary" type="button" disabled={saving} onClick={() => setConfirmDelete(false)}>Conservar evento</button>
                   <button className="ticket-button secondary" type="button" disabled={saving} onClick={() => void removeEvent()}>Confirmar eliminación</button>
                 </div>
               </div> : <button className="ticket-button secondary" type="button" disabled={saving || checkingCover} onClick={() => setConfirmDelete(true)}>
-                <Trash2 size={15} /> Eliminar evento
+                <Trash2 size={15} /> {functions.length > 1 ? 'Eliminar función' : 'Eliminar evento'}
               </button>}
             </div>}
           </aside>

@@ -37,10 +37,12 @@ export async function readSeats(event: string, zone: string, signal?: AbortSigna
 
 export interface TicketEvent {
   id: string;
+  seriesId?: string;
   title: string;
   artist: string;
   category: EventCategory;
   date: string;
+  startsAt?: number;
   venue: string;
   city: string;
   description: string;
@@ -50,6 +52,17 @@ export interface TicketEvent {
   isDemo?: boolean;
   inventoryUnavailable?: boolean;
   catalogLimited?: boolean;
+}
+
+export function groupByConcert<T extends { id: string; seriesId?: string }>(events: readonly T[]) {
+  const concerts = new Map<string, T[]>();
+  for (const event of events) {
+    const id = event.seriesId ?? event.id;
+    const dates = concerts.get(id) ?? [];
+    dates.push(event);
+    concerts.set(id, dates);
+  }
+  return concerts;
 }
 
 export const fallbackEventImage = 'https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&w=1200&q=85';
