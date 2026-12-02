@@ -3,8 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
-import { StadiumMap } from '@/components/ticketotzo/StadiumMap';
-import { getEvents, type TicketEvent } from '@/lib/ticket-data';
+import { ZonePicker } from '@/components/ticketotzo/ZonePicker';
+import { getEvents, preferredZone, type TicketEvent } from '@/lib/ticket-data';
 
 const queueSize = 10;
 const advanceMs = 2000;
@@ -24,10 +24,10 @@ export default function FilaPage() {
       if (!active) return;
       const match = events.find(item => item.id === eventId);
       setEvent(match ?? null);
-      setZone(match?.prices.find(item => item.zone === requestedZone)?.zone ?? match?.prices[0]?.zone ?? '');
+      setZone(preferredZone(match?.prices ?? [], requestedZone));
     }).catch(() => { if (active) setEvent(null); }).finally(() => { if (active) setLoading(false); });
 
-    const key = `otzo-queue:${eventId}:${requestedZone}`;
+    const key = `otzo-queue:${eventId}`;
     const saved = Number(sessionStorage.getItem(key));
     const now = Date.now();
     const start = saved > 0 && now - saved < 10 * 60_000 ? saved : now;
@@ -53,13 +53,8 @@ export default function FilaPage() {
       </section>
       <section className="ticket-card p-6">
         <h2 className="font-extrabold">Disponibilidad por zona</h2>
-        <StadiumMap selected={zone || undefined} />
-        <ul className="mt-4 space-y-2 text-sm">
-          {event?.prices.map(item => <li className="flex justify-between border-t border-slate-100 pt-2" key={item.zone}>
-            <span>{item.zone}</span>
-            <strong>{item.capacity ? `${Math.round(100 * (item.available ?? 0) / item.capacity)}% libre` : 'Sin dato de ocupación'}</strong>
-          </li>)}
-        </ul>
+        <p className="ticket-subtitle">Elige una zona en el mapa para comparar el precio y los asientos libres.</p>
+        <ZonePicker prices={event?.prices ?? []} selected={zone} onSelect={setZone} />
       </section>
     </div>
   </TicketFrame>;

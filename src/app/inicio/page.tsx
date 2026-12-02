@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CalendarDays, MapPin, Search, Ticket } from 'lucide-react';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
-import { getEvents, TicketEvent } from '@/lib/ticket-data';
+import { getEvents, money, TicketEvent } from '@/lib/ticket-data';
 
 const categories = ['Todos', 'Música', 'Teatro', 'Cultura'] as const;
 
@@ -68,17 +68,27 @@ export default function InicioPage() {
           <h2 className="text-lg font-extrabold">Eventos destacados</h2>
           <span className="text-xs text-slate-500">{filtered.length} eventos</span>
         </div>
-        {loading ? <div className="ticket-card p-10 text-center text-sm text-slate-500">Cargando eventos…</div> : filtered.length ? <div className="event-grid">
-          {filtered.map((event) => <article className="ticket-card event-card" key={event.id}>
-            <img src={event.image} alt={`Imagen del evento ${event.title}`} />
-            <div className="event-copy">
-              <span className="ticket-eyebrow">{event.date} · {event.category}</span>
-              <h3>{event.title}</h3>
-              <p>{event.artist}<br />{event.venue}</p>
-              <div className="event-meta"><span className="inline-flex items-center gap-1"><MapPin size={13} />{event.city}</span><span className="inline-flex items-center gap-1"><CalendarDays size={13} />{event.date}</span></div>
-              <Link className="ticket-button mt-4" href={`/eventos/${event.id}`}>Ver evento <Ticket size={15} /></Link>
-            </div>
-          </article>)}
+        {loading ? <div className="ticket-card p-10 text-center text-sm text-slate-500">Cargando eventos…</div> : filtered.length ? <div className="concert-grid">
+          {filtered.map(event => {
+            const bookable = event.prices.filter(price => (price.available ?? 0) > 0);
+            const startingAt = bookable.length ? Math.min(...bookable.map(price => price.amount)) : null;
+            return <article className="ticket-card flex flex-col overflow-hidden" key={event.id}>
+              <img className="aspect-[16/9] w-full object-cover" src={event.image} alt="" />
+              <div className="flex flex-1 flex-col p-5">
+                <span className="ticket-eyebrow">{event.isDemo ? 'Concierto demo' : event.category}</span>
+                <h3 className="mt-1 text-lg font-extrabold">{event.title}</h3>
+                <p className="text-sm text-slate-600">{event.artist}</p>
+                <div className="my-4 grid gap-2 text-xs text-slate-500">
+                  <span className="flex items-center gap-2"><MapPin size={14} />{event.venue} · {event.city}</span>
+                  <span className="flex items-center gap-2"><CalendarDays size={14} />{event.date}</span>
+                </div>
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                  <span className="text-xs font-semibold">{startingAt === null ? 'Sin disponibilidad' : `Desde ${money(startingAt)} MXN`}</span>
+                  <Link className="ticket-button" href={`/eventos/${event.id}`}>Ver evento <Ticket size={15} /></Link>
+                </div>
+              </div>
+            </article>;
+          })}
         </div> : <div className="ticket-card p-10 text-center text-sm text-slate-500">{failed ? 'El catálogo no está disponible en este momento.' : 'No encontramos eventos con esos filtros.'}</div>}
       </section>
 

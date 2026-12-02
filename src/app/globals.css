@@ -13,6 +13,11 @@
 
 body { color: var(--ticket-ink); }
 .theme-toggle { position:fixed; right:16px; bottom:16px; z-index:40; box-shadow:0 3px 12px #19102025; }
+.stadium-zone { cursor:pointer; outline:none; }
+.stadium-zone:hover path,.stadium-zone:focus-visible path { stroke:#3e2057; stroke-width:2.5px; }
+.concert-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+@media (max-width:900px) { .concert-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:590px) { .concert-grid { grid-template-columns:1fr; } }
 
 [data-theme="dark"] {
   color-scheme:dark;

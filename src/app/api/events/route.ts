@@ -12,6 +12,7 @@ interface CatalogEvent {
   venueId: string;
   description?: string;
   images?: { url: string }[];
+  isDemo?: boolean;
 }
 
 interface Venue {
@@ -66,6 +67,7 @@ export async function GET() {
         city: venue?.address?.city || '',
         description: event.description || '',
         image: event.images?.[0]?.url || fallbackEventImage,
+        isDemo: event.isDemo === true,
         prices: zones.map(row => ({
           zone: row.zone_name, amount: Number(row.price), available: Number(row.available), capacity: Number(row.capacity),
         })),

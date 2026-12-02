@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Plus, Save } from 'lucide-react';
 import { StadiumMap } from '@/components/ticketotzo/StadiumMap';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
+import { ZonePicker } from '@/components/ticketotzo/ZonePicker';
 import type { AdminEvent } from '@/lib/admin-event';
-import { invalidateCatalog } from '@/lib/ticket-data';
+import { fallbackEventImage, invalidateCatalog, preferredZone } from '@/lib/ticket-data';
 import { usePermisos } from '@/lib/permisos';
 
 const tabs = ['Eventos', 'Recintos', 'Tarifas'] as const;
@@ -35,6 +36,8 @@ export default function AdminEvents() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
+  const [priceZone, setPriceZone] = useState('');
+  const selectedPrice = draft.prices?.find(item => item.zone === preferredZone(draft.prices ?? [], priceZone));
 
   const refresh = useCallback(async (selectId?: string) => {
     setLoading(true);
@@ -61,6 +64,14 @@ export default function AdminEvents() {
   function update<K extends keyof AdminEvent>(key: K, value: AdminEvent[K]) {
     setDraft(current => ({ ...current, [key]: value }));
     setNotice('');
+  }
+
+  function edit(event: AdminEvent) {
+    setDraft(eventDraft(event));
+    setTab('Eventos');
+    setPriceZone('');
+    setNotice('');
+    document.getElementById('event-editor')?.scrollIntoView({ block: 'start' });
   }
 
   async function save(data: Record<string, unknown>) {
@@ -99,23 +110,42 @@ export default function AdminEvents() {
     {!cargado ? <p className="ticket-subtitle">Verificando acceso…</p> : !allowed ? (
       <p className="ticket-subtitle">Necesitas iniciar sesión con una cuenta autorizada.</p>
     ) : <>
+      {!loading && !loadFailed && <section className="mt-6" aria-labelledby="admin-catalog">
+        <h2 className="mb-3 font-extrabold" id="admin-catalog">Eventos del catálogo</h2>
+        {events.length === 0 ? <p className="ticket-subtitle">Aún no hay eventos registrados.</p> :
+          <div className="concert-grid">
+            {events.map(event => <article className="ticket-card flex flex-col overflow-hidden" key={event.id}>
+              <img className="aspect-[16/9] w-full object-cover" src={event.image || fallbackEventImage} alt="" />
+              <div className="flex flex-1 flex-col p-4">
+                <h3 className="font-extrabold">{event.title}</h3>
+                <p className="text-sm text-slate-600">{event.artist}</p>
+                <p className="mb-4 mt-2 text-xs text-slate-500">{event.venue} · {event.city}</p>
+                <button className="ticket-button secondary mt-auto self-start" type="button" disabled={saving}
+                  aria-label={`${esAdmin ? 'Editar' : 'Ver'} ${event.title}`} onClick={() => edit(event)}>
+                  {esAdmin ? 'Editar evento' : 'Ver detalles'}
+                </button>
+              </div>
+            </article>)}
+          </div>}
+      </section>}
       <div className="ticket-card my-5 flex flex-wrap items-center justify-between gap-3 p-4">
         <nav aria-label="Secciones del evento" className="category-tabs">
           {tabs.map(item => <button key={item} type="button" className={`category-tab ${item === tab ? 'active' : ''}`}
             aria-pressed={item === tab} onClick={() => { setNotice(''); setTab(item); }}>{item}</button>)}
         </nav>
         {esAdmin && <button className="ticket-button" type="button" disabled={loading || saving || loadFailed}
-          onClick={() => { setDraft(blankEvent); setTab('Eventos'); setNotice(''); }}><Plus size={16} /> Nuevo evento</button>}
+          onClick={() => edit(blankEvent)}><Plus size={16} /> Nuevo evento</button>}
       </div>
       {notice && <p className="mb-3 text-sm" role="status">{notice}</p>}
       {loadFailed ? <button className="ticket-button secondary" type="button" onClick={() => void refresh()}>Reintentar</button>
         : loading ? <p className="ticket-subtitle">Cargando eventos…</p>
         : <div className="admin-grid">
-          <section className="ticket-card p-5">
+          <section id="event-editor" className="ticket-card scroll-mt-5 p-5">
             <label><span className="ticket-label">Selecciona un evento</span>
               <select className="ticket-select mb-5" value={draft.id} disabled={saving} onChange={event => {
                 const item = events.find(value => value.id === event.target.value);
                 setDraft(item ? eventDraft(item) : blankEvent);
+                setPriceZone('');
                 setNotice('');
               }}>
                 {!draft.id && <option value="">{esAdmin ? 'Nuevo evento' : 'Sin eventos'}</option>}
@@ -126,18 +156,18 @@ export default function AdminEvents() {
               <div className="grid gap-4">
                 <h2 className="font-extrabold">Tarifas por zona</h2>
                 {draft.prices === null ? <p className="text-sm">No se pudo consultar el inventario.</p> :
-                  !draft.prices.length ? <p className="text-sm">Este evento aún no tiene asientos asignados.</p> :
-                  draft.prices.map(price => (
-                    <form key={`${draft.id}:${price.zone}`} className="flex flex-wrap items-end gap-3" onSubmit={event => {
+                  !draft.prices.length ? <p className="text-sm">Este evento aún no tiene asientos asignados.</p> : <>
+                    <ZonePicker prices={draft.prices} selected={selectedPrice?.zone ?? ''} onSelect={setPriceZone} />
+                    {selectedPrice && <form key={`${draft.id}:${selectedPrice.zone}`} className="flex flex-wrap items-end gap-3" onSubmit={event => {
                       event.preventDefault();
-                      void save({ action: 'price', id: draft.id, zone: price.zone, amount: Number(new FormData(event.currentTarget).get('amount')) });
+                      void save({ action: 'price', id: draft.id, zone: selectedPrice.zone, amount: Number(new FormData(event.currentTarget).get('amount')) });
                     }}>
-                      <label className="min-w-36 flex-1"><span className="ticket-label">{price.zone} · {price.available} de {price.capacity} libres</span>
+                      <label className="min-w-36 flex-1"><span className="ticket-label">Tarifa de {selectedPrice.zone} (MXN)</span>
                         <input name="amount" className="ticket-input" type="number" min="0" max="99999999.99" step="0.01"
-                          defaultValue={price.amount} required readOnly={!esAdmin || price.available === 0} /></label>
-                      {esAdmin && <button type="submit" className="ticket-button" disabled={saving || price.available === 0}>Guardar tarifa</button>}
-                    </form>
-                  ))}
+                          defaultValue={selectedPrice.amount} required readOnly={!esAdmin || selectedPrice.available === 0} /></label>
+                      {esAdmin && <button type="submit" className="ticket-button" disabled={saving || selectedPrice.available === 0}>Guardar tarifa</button>}
+                    </form>}
+                  </>}
               </div>
             ) : <form className="grid gap-4" onSubmit={submit}>
               <fieldset className="grid gap-4" disabled={!esAdmin || saving}>
@@ -151,7 +181,7 @@ export default function AdminEvents() {
                   <label><span className="ticket-label">URL de la imagen</span><input type="url" className="ticket-input" value={draft.image} onChange={event => update('image', event.target.value)} maxLength={900} /></label>
                 </> : <div className="rounded-xl bg-slate-50 p-4">
                   <h2 className="font-extrabold">Plano del recinto</h2>
-                  <StadiumMap />
+                  <StadiumMap prices={draft.prices ?? undefined} />
                 </div>}
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label><span className="ticket-label">Recinto</span><input className="ticket-input" value={draft.venue} onChange={event => update('venue', event.target.value)} maxLength={160} required /></label>

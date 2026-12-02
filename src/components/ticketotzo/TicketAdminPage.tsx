@@ -8,7 +8,7 @@ import { usePermisos } from '@/lib/permisos';
 
 interface Operations {
   inventory: { eventId: string; zone: string; capacity: string; available: string; held: string; sold: string }[];
-  orders: { code: string; total: string; status: keyof typeof statusLabels; createdAt: string }[];
+  orders: { code: string; total: string; status: keyof typeof statusLabels; createdAt: string; isDemo: 0 | 1 }[];
   holds: { eventId: string; zone: string; label: string; expiresAt: string }[];
 }
 
@@ -80,7 +80,7 @@ export default function TicketAdminPage({ section }: { section: 'monitor' | 'ord
         {!data.orders.length ? <p className="ticket-subtitle">Aún no hay órdenes registradas.</p> : <table className="ticket-table">
           <thead><tr><th>Folio</th><th>Fecha</th><th>Importe</th><th>Estado</th></tr></thead>
           <tbody>{data.orders.map(item => <tr key={item.code}><td>{item.code}</td><td>{date(item.createdAt)}</td>
-            <td>{money(Number(item.total))}</td><td>{statusLabels[item.status] || item.status}</td></tr>)}</tbody>
+            <td>{money(Number(item.total))}</td><td>{statusLabels[item.status] || item.status}{item.isDemo ? ' · Demo' : ''}</td></tr>)}</tbody>
         </table>}
       </section>}
       {data && section === 'orders' && <section className="ticket-card mt-4 overflow-x-auto p-5">
