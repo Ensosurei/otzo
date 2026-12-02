@@ -36,7 +36,7 @@ export function TicketHeader({ admin = false }: { admin?: boolean }) {
   async function logout() {
     try {
       await endSession();
-      router.push('/');
+      router.push('/inicio');
     } catch {
       notify('error', 'No pudimos cerrar la sesión. Intenta de nuevo.');
     }
@@ -44,7 +44,7 @@ export function TicketHeader({ admin = false }: { admin?: boolean }) {
 
   return (
     <header className="ticket-header">
-      <TicketLogo href={session === 'guest' ? '/' : '/inicio'} />
+      <TicketLogo href="/inicio" />
       {(session === 'user' || session === 'admin') && <nav className="ticket-nav" aria-label="Navegación principal">
         {admin && session === 'admin' ? (
           <>
@@ -63,7 +63,7 @@ export function TicketHeader({ admin = false }: { admin?: boolean }) {
       </nav>}
       <div className="flex shrink-0 items-center gap-2">
         <ThemeToggle />
-        {session === 'guest' ? <Link className="ticket-button" href="/">Iniciar sesión</Link>
+        {session === 'guest' ? <Link className="ticket-button" href="/login">Iniciar sesión</Link>
           : session !== 'checking' && <button className="icon-button" onClick={logout} aria-label="Cerrar sesión" title="Cerrar sesión"><LogOut size={18} /></button>}
       </div>
     </header>

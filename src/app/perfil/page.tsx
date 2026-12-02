@@ -107,7 +107,7 @@ export default function PerfilPage() {
         <p className="ticket-subtitle">No pudimos consultar tu perfil. Intenta de nuevo.</p>
       ) : <>
         <p className="ticket-subtitle">Inicia sesión para ver tu perfil.</p>
-        <Link className="ticket-button mt-5" href="/">Iniciar sesión</Link>
+        <Link className="ticket-button mt-5" href="/login">Iniciar sesión</Link>
       </>}
     </section> : <div className="purchase-enter grid gap-5">
       <div className="admin-grid">

@@ -52,7 +52,7 @@ export default function RegistroPage() {
       <p className="auth-caption">Regístrate para comprar y consultar tus entradas.</p>
       {created ? <>
         <p className="auth-success"><CheckCircle2 size={16} className="mr-2 inline" />Tu cuenta fue creada. Entra con tu usuario o correo.</p>
-        <Link href="/" className="ticket-button mt-4 w-full">Iniciar sesión</Link>
+        <Link href="/login" className="ticket-button mt-4 w-full">Iniciar sesión</Link>
       </> : <>
         <form className="auth-form" onSubmit={submit}>
           <fieldset className="auth-form" disabled={busy}>
@@ -72,7 +72,7 @@ export default function RegistroPage() {
             <button className="ticket-button w-full" type="submit">{busy ? 'Creando cuenta…' : 'Crear cuenta'}</button>
           </fieldset>
         </form>
-        <p className="mt-6 text-center text-xs text-slate-500">¿Ya tienes cuenta? <Link href="/" className="auth-link">Inicia sesión</Link></p>
+        <p className="mt-6 text-center text-xs text-slate-500">¿Ya tienes cuenta? <Link href="/login" className="auth-link">Inicia sesión</Link></p>
       </>}
     </section>
   </main>;
