@@ -38,6 +38,15 @@ function digest(token: string) {
   return createHash('sha256').update(token).digest();
 }
 
+export async function registerCustomer(input: { nombre: string; correo: string; username: string; password: string }) {
+  const hash = await bcrypt.hash(input.password, 12);
+  await authDb().execute(
+    `INSERT INTO ticket_users (nombre, correo, username, password_hash, rol, estado)
+     VALUES (?, ?, ?, ?, 'Cliente', 'Activo')`,
+    [input.nombre, input.correo, input.username, hash],
+  );
+}
+
 export async function authenticate(identifier: string, password: string) {
   const [rows] = await authDb().execute<(Account & { password_hash: string })[]>(
     `SELECT ${accountFields}, password_hash FROM ticket_users

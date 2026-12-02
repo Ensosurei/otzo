@@ -62,7 +62,6 @@ export default function LoginPage() {
           <button className="ticket-button w-full" type="submit" disabled={loading}>{loading ? 'Iniciando sesión…' : <>Iniciar sesión <ArrowRight size={16} /></>}</button>
         </form>
         <p className="mt-6 text-center text-xs text-slate-500">¿Aún no tienes cuenta? <a className="auth-link" href="/registro">Crear cuenta</a></p>
-        <p className="mt-3 text-center text-xs"><a className="auth-link" href="/acceso">¿Qué vamos a hacer hoy?</a></p>
       </section>
     </main>
   );

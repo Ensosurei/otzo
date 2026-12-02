@@ -14,7 +14,7 @@ El catálogo y los boletos se guardan en MongoDB. TiDB controla las sesiones, el
 
 Pantallas incluidas:
 
-- [x] **Acceso:** Inicio de sesión, registro y recuperación visual.
+- [x] **Acceso:** Registro e inicio de sesión en TiDB. La recuperación de contraseña es una vista informativa.
 - [x] **Eventos:** Búsqueda, categorías, ciudades y fechas.
 - [x] **Compra:** Detalle del evento, zonas, fila virtual y resumen de compra.
 - [x] **Cuenta:** Perfil y entradas.

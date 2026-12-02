@@ -48,8 +48,8 @@ body:has(.ticket-header) .theme-fallback { display:none; }
   --color-emerald-700: #a8dfbf;
   background:#17121e;
 }
-[data-theme="dark"] :is(.ticket-app,.auth-page,.access-page) { background:#17121e; }
-[data-theme="dark"] :is(.ticket-card,.auth-card,.icon-button,.category-tab:not(.active),.ticket-button.secondary,.access-options a) { background:#241b2d; color:var(--ticket-ink); }
+[data-theme="dark"] :is(.ticket-app,.auth-page) { background:#17121e; }
+[data-theme="dark"] :is(.ticket-card,.auth-card,.icon-button,.category-tab:not(.active),.ticket-button.secondary) { background:#241b2d; color:var(--ticket-ink); }
 [data-theme="dark"] :is(.ticket-input,.ticket-select,.ticket-table th,.bg-slate-50,.bg-\[\#f7f8fa\]) { background:var(--ticket-surface); }
 [data-theme="dark"] :is(.ticket-label,.event-meta,.text-\[\#75439a\],.text-\[\#533073\]) { color:#dfc4f1; }
 [data-theme="dark"] :is(.bg-\[\#f7f1fb\],.bg-\[\#ead5fa\],.bg-\[\#f3eafb\]) { background:#332340; color:#e9d4f7; }
@@ -105,13 +105,6 @@ body:has(.ticket-header) .theme-fallback { display:none; }
 .auth-link { color:var(--ticket-purple); font-size:12px; font-weight:700; text-decoration:none; }
 .auth-notice { padding:12px 14px; border-radius:9px; background:#fceeed; color:#a63b32; font-size:12px; }
 .auth-success { padding:12px 14px; border-radius:9px; background:#e8f7f0; color:#176c50; font-size:12px; }
-.access-page { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:24px; background:#75439a; color:#fff; text-align:center; font-family:var(--font-plus-jakarta),sans-serif; }
-.access-page h1 { margin:24px 0 0; font-size:clamp(28px,4vw,42px); font-weight:800; }
-.access-page>p { margin:0; color:#f1e9f7; font-size:14px; }
-.access-options { display:grid; width:min(100%,600px); grid-template-columns:1fr 1fr; gap:18px; margin-top:24px; }
-.access-options a { display:flex; min-height:90px; align-items:center; justify-content:center; gap:12px; border-radius:14px; background:#f8edfb; color:#30263b; font-size:18px; font-weight:800; text-decoration:none; box-shadow:0 5px 12px #25123d35; }
-.access-options a:hover { background:#fff; transform:translateY(-2px); }
-.access-back { margin-top:10px; color:#f1e9f7; font-size:12px; }
 @media (max-width:760px) {
   .ticket-header,.ticket-main { width:min(100% - 28px,1180px); }
   .ticket-header { height:auto; min-height:66px; gap:12px; flex-wrap:wrap; padding:12px 0; }
