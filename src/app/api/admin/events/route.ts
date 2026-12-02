@@ -31,6 +31,7 @@ interface VenueDoc {
   address?: { city?: string };
 }
 
+const retiredStatuses = ['archived', 'cancelled'];
 const noStore = { 'Cache-Control': 'no-store' };
 const validId = /^[a-zA-Z0-9_-]{1,80}$/;
 
@@ -48,7 +49,7 @@ export async function GET(request: Request) {
     const db = await getMongoDb();
     const summary = new URL(request.url).searchParams.get('resumen') === '1';
     const [events, venues, inventory] = await Promise.all([
-      db.collection<EventDoc>('events').find(summary ? {} : { status: { $ne: 'archived' } }).sort({ startsAt: 1 }).toArray(),
+      db.collection<EventDoc>('events').find(summary ? {} : { status: { $nin: retiredStatuses } }).sort({ startsAt: 1 }).toArray(),
       db.collection<VenueDoc>('venues').find({}).toArray(),
       summary ? Promise.resolve(null) : getTicketSql().query<RowDataPacket[]>(
         `SELECT event_id, zone_name, COALESCE(MIN(CASE WHEN ${seatAvailable} THEN price_amount END), MIN(price_amount)) AS price, SUM(${seatAvailable}) AS available,
@@ -70,7 +71,7 @@ export async function GET(request: Request) {
         category: event.category ?? 'Música', description: event.description ?? '',
         startsAt: startsAt && !Number.isNaN(startsAt.getTime()) ? startsAt.toISOString() : '',
         venue: venue?.name ?? '', city: venue?.address?.city ?? '', image: event.images?.[0]?.url ?? '',
-        prices: inventory ? inventoryByEvent.get(event._id) ?? [] : null, archived: event.status === 'archived',
+        prices: inventory ? inventoryByEvent.get(event._id) ?? [] : null, archived: retiredStatuses.some(status => status === event.status),
         published: event.status === 'published',
       };
     });
@@ -99,7 +100,7 @@ class DuplicateFunction extends Error {}
 async function checkFunctionDate(events: Collection<EventDoc>, seriesId: string, startsAt: Date, id: string, session: ClientSession) {
   await events.updateOne({ _id: seriesId }, { $inc: { scheduleRevision: 1 } }, { session });
   const duplicate = await events.findOne({
-    ...concertDates(seriesId), _id: { $ne: id }, startsAt, status: { $ne: 'archived' },
+    ...concertDates(seriesId), _id: { $ne: id }, startsAt, status: { $nin: retiredStatuses },
   }, { session, projection: { _id: 1 } });
   if (duplicate) throw new DuplicateFunction();
 }
@@ -183,7 +184,7 @@ export async function POST(request: Request) {
       if (!validId.test(id) || !zone || !validInventory(capacity, amount)) return invalid();
       const db = await getMongoDb();
       const events = db.collection<EventDoc>('events');
-      const event = await events.findOne({ _id: id, status: { $ne: 'archived' } });
+      const event = await events.findOne({ _id: id, status: { $nin: retiredStatuses } });
       if (!event) return Response.json({ error: 'Evento no encontrado.' }, { status: 404 });
       const section = sections.find(value => value.name === zone);
       if (!section) {
@@ -206,7 +207,7 @@ export async function POST(request: Request) {
       if (!validId.test(id) || !zone || typeof amount !== 'number' || !Number.isFinite(amount)
         || amount < 0 || amount > maxSeatPrice) return invalid();
       const db = await getMongoDb();
-      if (!await db.collection<EventDoc>('events').findOne({ _id: id, status: { $ne: 'archived' } })) {
+      if (!await db.collection<EventDoc>('events').findOne({ _id: id, status: { $nin: retiredStatuses } })) {
         return Response.json({ error: 'Evento no encontrado.' }, { status: 404 });
       }
       const [result] = await getTicketSql().execute<ResultSetHeader>(
@@ -240,7 +241,7 @@ export async function POST(request: Request) {
     const session = client.startSession();
     try {
       const inventoryVenue = await session.withTransaction(async () => {
-        const existing = id ? await events.findOne({ _id: id, status: { $ne: 'archived' } }, { session }) : null;
+        const existing = id ? await events.findOne({ _id: id, status: { $nin: retiredStatuses } }, { session }) : null;
         if (id && !existing) return null;
         const seriesId = existing?.seriesId ?? eventId;
         if (existing) await checkFunctionDate(events, seriesId, startsAt, eventId, session);
@@ -251,7 +252,7 @@ export async function POST(request: Request) {
           images: image ? [{ url: image }] : [], updatedAt: new Date(),
         };
         if (id) {
-          await events.updateMany({ ...concertDates(seriesId), status: { $ne: 'archived' } }, { $set: details }, { session });
+          await events.updateMany({ ...concertDates(seriesId), status: { $nin: retiredStatuses } }, { $set: details }, { session });
           await events.updateOne({ _id: id }, { $set: { startsAt, venueId } }, { session });
         } else {
           await events.insertOne({ _id: eventId, ...details, startsAt, venueId, status: 'pending_inventory' }, { session });
