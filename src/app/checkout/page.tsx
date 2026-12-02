@@ -1,95 +1,92 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { CalendarDays, CheckCircle2, Clock3, CreditCard, MapPin, ShieldCheck } from 'lucide-react';
+import { type FormEvent, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
-import { getEvent, money, TicketEvent } from '@/lib/ticket-data';
+import { getEvent, money, readSeats, type EventSeat, type TicketEvent } from '@/lib/ticket-data';
 
 export default function CheckoutPage() {
-  const router = useRouter();
-  const [eventId, setEventId] = useState('black-parade');
-  const [zone, setZone] = useState('General A');
-  const [price, setPrice] = useState(2400);
   const [event, setEvent] = useState<TicketEvent | null>(null);
-  const [email, setEmail] = useState('');
-  const [quantity, setQuantity] = useState(2);
+  const [zone, setZone] = useState('');
+  const [seats, setSeats] = useState<EventSeat[]>([]);
+  const [message, setMessage] = useState('Consultando selección…');
   const [finished, setFinished] = useState(false);
   const [seconds, setSeconds] = useState(300);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const id = params.get('evento') || 'black-parade';
-    setEventId(id);
-    setZone(params.get('zona') || 'General A');
-    setPrice(Number(params.get('precio') || 2400));
-    getEvent(id).then(setEvent);
+    const query = new URLSearchParams(window.location.search);
+    const id = query.get('evento') ?? '';
+    const zoneName = query.get('zona') ?? '';
+    const ids = [...new Set((query.get('asientos') ?? '').split(',').filter(Boolean))];
+    if (!id || !zoneName || !ids.length || ids.length > 4) {
+      setMessage('Selecciona tus asientos para continuar.');
+      return;
+    }
+    const controller = new AbortController();
+    let timer: number | undefined;
+    Promise.all([getEvent(id), readSeats(id, zoneName, controller.signal)]).then(([match, inventory]) => {
+      if (controller.signal.aborted) return;
+      const selected = inventory.filter(seat => seat.available && ids.includes(seat.id));
+      if (match.id !== id || selected.length !== ids.length) {
+        setMessage('Algunos asientos ya no están disponibles. Elige otros.');
+        return;
+      }
+      setEvent(match);
+      setZone(zoneName);
+      setSeats(selected);
+      setMessage('');
+      const expiresAt = Date.now() + 300_000;
+      timer = window.setInterval(() => setSeconds(Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000))), 1000);
+    }).catch(() => {
+      if (!controller.signal.aborted) setMessage('No pudimos verificar tu selección. Inténtalo de nuevo.');
+    });
+    return () => { controller.abort(); window.clearInterval(timer); };
   }, []);
-  useEffect(() => { const timer = window.setInterval(() => setSeconds((value) => Math.max(value - 1, 0)), 1000); return () => window.clearInterval(timer); }, []);
 
-  function submit(eventForm: FormEvent<HTMLFormElement>) {
-    eventForm.preventDefault();
+  const total = seats.reduce((sum, seat) => sum + seat.amount, 0);
+
+  function submit(form: FormEvent<HTMLFormElement>) {
+    form.preventDefault();
     if (!event || seconds === 0) return;
     const saved = JSON.parse(localStorage.getItem('otzo_boletos') || '[]');
-    saved.unshift({ id: `OT-${Date.now().toString().slice(-6)}`, eventId: event.id, title: event.title, artist: event.artist, date: event.date, venue: event.venue, zone, quantity, email, total: price * quantity, status: 'Pendiente de conexión de pago' });
+    saved.unshift({
+      id: `OT-${crypto.randomUUID().slice(0, 8)}`, eventId: event.id, title: event.title,
+      artist: event.artist, date: event.date, venue: event.venue, zone, quantity: seats.length,
+      seats: seats.map(seat => seat.label), total, status: 'Simulación',
+    });
     localStorage.setItem('otzo_boletos', JSON.stringify(saved));
     setFinished(true);
   }
 
-  if (!event) return <TicketFrame><p className="py-20 text-center text-sm text-slate-500">Cargando resumen…</p></TicketFrame>;
-  const total = price * quantity;
-  const time = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-
   if (finished) return <TicketFrame>
-    <section className="mx-auto max-w-xl ticket-card p-8 text-center">
-      <CheckCircle2 size={42} className="mx-auto text-emerald-600" />
-      <h1 className="mt-4 text-2xl font-extrabold">Tu reserva está lista</h1>
-      <p className="mt-2 text-sm leading-relaxed text-slate-500">Guardamos el resumen en “Mis entradas”. El pago no se procesó porque este proyecto todavía no tiene una conexión de pagos.</p>
-      <button className="ticket-button mt-6" onClick={() => router.push('/boletos')}>Ver mis entradas</button>
+    <section className="ticket-card mx-auto max-w-xl p-6">
+      <h1 className="ticket-title">Compra de prueba registrada</h1>
+      <p className="ticket-subtitle mt-2">El comprobante de simulación se guardó en este navegador.</p>
+      <Link href="/boletos" className="ticket-button mt-5">Ver mis entradas</Link>
     </section>
   </TicketFrame>;
 
-  return <TicketFrame>
-    <span className="ticket-eyebrow">Último paso</span>
-    <h1 className="ticket-title">Completa tu compra</h1>
-    <p className="mb-6 ticket-subtitle">Confirma el resumen y los datos de contacto de tu reserva.</p>
-    <div className="admin-grid">
-      <form className="ticket-card p-5 sm:p-6" onSubmit={submit}>
-        <h2 className="font-extrabold">Datos de contacto</h2>
-        <label className="mt-4 block"><span className="ticket-label">Correo electrónico</span><input className="ticket-input" type="email" required placeholder="Ingresa tu correo" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-        <div className="mt-5 flex items-center justify-between"><h3 className="font-extrabold">Método de pago</h3><CreditCard size={18} className="text-[#75439a]" /></div>
-        <p className="mt-2 rounded-lg bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-800">Vista previa: los datos de tarjeta no se guardan ni se envían. El proyecto aún no cuenta con una pasarela de pago.</p>
-        <label className="mt-4 block"><span className="ticket-label">Nombre del titular</span><input className="ticket-input" placeholder="Nombre completo" autoComplete="cc-name" /></label>
-        <label className="mt-3 block"><span className="ticket-label">Número de tarjeta</span><input className="ticket-input" inputMode="numeric" autoComplete="cc-number" placeholder="0000 0000 0000 0000" maxLength={19} /></label>
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          <label><span className="ticket-label">Vencimiento</span><input className="ticket-input" placeholder="MM / AA" autoComplete="cc-exp" /></label>
-          <label><span className="ticket-label">Código de seguridad</span><input className="ticket-input" inputMode="numeric" placeholder="CVV" autoComplete="cc-csc" maxLength={4} /></label>
-        </div>
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          <label><span className="ticket-label">País de facturación</span><select className="ticket-select"><option>México</option><option>Otro</option></select></label>
-          <label><span className="ticket-label">Código postal</span><input className="ticket-input" inputMode="numeric" placeholder="5 dígitos" maxLength={5} /></label>
-        </div>
-        <button className="ticket-button mt-5 w-full" type="submit" disabled={seconds === 0}>Continuar con la reserva <ShieldCheck size={15} /></button>
-        <p className="mt-3 text-center text-[10px] text-slate-400">No se realizará ningún cobro en este prototipo.</p>
-      </form>
+  if (!event) return <TicketFrame>
+    <p role="status" className="mt-8 text-slate-600">{message}</p>
+    <Link href="/inicio" className="mt-4 inline-block text-sm font-semibold text-[#75439a]">Volver al catálogo</Link>
+  </TicketFrame>;
 
-      <div className="grid content-start gap-4">
-        <section className="rounded-xl bg-[#ead5fa] p-5 text-[#533073]">
-          <div className="flex items-center gap-2 text-sm font-extrabold"><Clock3 size={17} /> Tu reserva termina en <span className="ml-auto">{time} MIN</span></div>
-          <p className="mt-2 text-[11px] leading-relaxed">Tienes 5 minutos para completar el pago. Al terminar el tiempo, tus boletos se liberarán.</p>
-        </section>
-        <section className="ticket-card p-5">
-          <h2 className="font-extrabold">Resumen de la compra</h2>
-          <div className="mt-4 flex gap-4">
-            <img src={event.image} alt="" className="h-24 w-24 rounded-lg object-cover" />
-            <div><span className="ticket-eyebrow">Concierto</span><h3 className="mt-1 text-sm font-extrabold">{event.title}</h3><p className="mt-1 text-xs text-slate-500">{event.artist}</p></div>
-          </div>
-          <div className="mt-4 grid gap-2 border-b border-slate-100 pb-4 text-xs text-slate-500"><span className="flex items-center gap-2"><CalendarDays size={14} />{event.date}</span><span className="flex items-center gap-2"><MapPin size={14} />{event.venue}</span></div>
-          <div className="mt-4 flex items-center justify-between gap-2 text-xs"><span>{zone} · {money(price)} c/u</span><select className="ticket-select w-20" aria-label="Cantidad" value={quantity} onChange={(e) => setQuantity(Number(e.target.value))}>{[1, 2, 3, 4].map((n) => <option key={n}>{n}</option>)}</select></div>
-          <div className="mt-3 flex justify-between text-xs text-slate-500"><span>Subtotal · {quantity} boleto{quantity > 1 ? 's' : ''}</span><span>{money(total)}</span></div>
-          <div className="mt-4 flex justify-between border-t border-slate-100 pt-4 text-base font-extrabold"><span>Total a pagar</span><span>{money(total)} MXN</span></div>
-        </section>
-      </div>
-    </div>
+  const time = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+  return <TicketFrame>
+    <h1 className="ticket-title">Resumen de compra</h1>
+    <p className="ticket-subtitle mb-6">Simulación de Ticket OTZO</p>
+    <form onSubmit={submit} className="ticket-card max-w-xl p-6">
+      <h2 className="text-lg font-extrabold">{event.title}</h2>
+      <p className="mt-1 text-sm text-slate-600">{event.venue} · {zone}</p>
+      <dl className="mt-5 space-y-2 border-y border-slate-100 py-4">
+        {seats.map(seat => <div key={seat.id} className="flex justify-between text-sm">
+          <dt>Asiento {seat.label}</dt><dd>{money(seat.amount)} MXN</dd>
+        </div>)}
+      </dl>
+      <p className="mt-4 flex justify-between font-extrabold"><span>Total</span><span>{money(total)} MXN</span></p>
+      <p className="mt-4 text-sm text-[#533073]">{seconds ? `Tiempo de la simulación · ${time}` : 'La simulación expiró.'}</p>
+      <button className="ticket-button mt-5" type="submit" disabled={seconds === 0}>Confirmar compra de prueba</button>
+      <p className="mt-3 text-xs text-slate-500">Esta prueba no genera un cargo ni un apartado en TiDB.</p>
+    </form>
   </TicketFrame>;
 }
