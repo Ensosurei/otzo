@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
 
     if (!publicKey || !privateKey || !rawUrl) {
       return NextResponse.json(
-        { error: 'Faltan credenciales en .env.local (TIDB_DATA_APP_URL, TIDB_PUBLIC_KEY o TIDB_PRIVATE_KEY)' },
+        { error: 'El servicio no está disponible en este momento.' },
         { status: 500 }
       );
     }
@@ -135,9 +135,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (!response.ok) {
-      const errorText = await response.text();
       return NextResponse.json(
-        { error: `Error TiDB [${response.status}]: ${errorText || response.statusText}` },
+        { error: 'No pudimos completar la operación.' },
         { status: response.status }
       );
     }

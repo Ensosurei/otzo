@@ -50,7 +50,7 @@ export default function AsientosPage() {
           <p className="mt-5 text-sm font-semibold">{selected.length} seleccionado(s) · {money(total)} MXN</p>
           <Link className="ticket-button mt-3" href={`/checkout?${new URLSearchParams({ evento: event, zona: zone, asientos: selected.join(',') })}`}>Continuar</Link>
         </>}
-        <p className="mt-4 text-xs text-slate-500">La selección es de práctica. El inventario se consulta en TiDB.</p>
+        <p className="mt-4 text-xs text-slate-500">La selección es de práctica.</p>
       </section>
     </div>
   </TicketFrame>;

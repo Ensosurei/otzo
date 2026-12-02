@@ -12,11 +12,27 @@ export default function EventDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const [event, setEvent] = useState<TicketEvent | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [zone, setZone] = useState('');
 
-  useEffect(() => { getEvent(params.id).then((value) => { setEvent(value); setZone(value.prices[0]?.zone || ''); }); }, [params.id]);
+  useEffect(() => {
+    let active = true;
+    setLoaded(false);
+    setEvent(null);
+    getEvent(params.id).then(value => {
+      if (!active) return;
+      setEvent(value);
+      setZone(value?.prices[0]?.zone ?? '');
+    }).catch(() => {
+      if (active) setEvent(null);
+    }).finally(() => { if (active) setLoaded(true); });
+    return () => { active = false; };
+  }, [params.id]);
 
-  if (!event) return <TicketFrame><p className="py-20 text-center text-sm text-slate-500">Cargando evento…</p></TicketFrame>;
+  if (!event) return <TicketFrame>
+    <p className="py-10 text-center text-sm text-slate-500">{loaded ? 'Evento no disponible.' : 'Cargando evento…'}</p>
+    {loaded && <Link className="ticket-button secondary" href="/inicio">Volver al catálogo</Link>}
+  </TicketFrame>;
   const selected = event.prices.find((item) => item.zone === zone) || event.prices[0];
 
   return <TicketFrame>
@@ -55,7 +71,7 @@ export default function EventDetailPage() {
           <StadiumMap selected={selected?.zone} />
         </div>
         <div className="mt-4 flex items-start gap-2 text-[11px] leading-relaxed text-slate-500"><Info size={15} className="mt-0.5 shrink-0 text-[#75439a]" />Mapa ilustrativo. Los asientos se asignan según disponibilidad.</div>
-        <button className="ticket-button mt-4 w-full" disabled={!selected || event.available < 1} onClick={() => {
+        <button className="ticket-button mt-4 w-full" disabled={!selected || (selected.available ?? 0) < 1} onClick={() => {
           if (selected) router.push(`/fila?${new URLSearchParams({ evento: event.id, zona: selected.zone })}`);
         }}>Entrar a la fila <Ticket size={15} /></button>
       </section>

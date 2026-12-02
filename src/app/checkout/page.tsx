@@ -27,7 +27,7 @@ export default function CheckoutPage() {
     Promise.all([getEvent(id), readSeats(id, zoneName, controller.signal)]).then(([match, inventory]) => {
       if (controller.signal.aborted) return;
       const selected = inventory.filter(seat => seat.available && ids.includes(seat.id));
-      if (match.id !== id || selected.length !== ids.length) {
+      if (match?.id !== id || selected.length !== ids.length) {
         setMessage('Algunos asientos ya no están disponibles. Elige otros.');
         return;
       }
@@ -86,7 +86,7 @@ export default function CheckoutPage() {
       <p className="mt-4 flex justify-between font-extrabold"><span>Total</span><span>{money(total)} MXN</span></p>
       <p className="mt-4 text-sm text-[#533073]">{seconds ? `Tiempo de la simulación · ${time}` : 'La simulación expiró.'}</p>
       <button className="ticket-button mt-5" type="submit" disabled={seconds === 0}>Confirmar compra de prueba</button>
-      <p className="mt-3 text-xs text-slate-500">Esta prueba no genera un cargo ni un apartado en TiDB.</p>
+      <p className="mt-3 text-xs text-slate-500">Esta prueba no genera cargos ni apartados reales.</p>
     </form>
   </TicketFrame>;
 }

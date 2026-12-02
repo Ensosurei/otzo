@@ -11,7 +11,7 @@ export default function RegistroPage() {
   function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); localStorage.setItem('ticket_otso_registro_demo', JSON.stringify({ email })); setSent(true); }
   return <main className="auth-page"><section className="auth-card"><TicketLogo />
     <h1 className="auth-heading">Crea tu cuenta</h1><p className="auth-caption">Guarda tus eventos favoritos y consulta tus entradas desde un solo lugar.</p>
-    {sent ? <div className="auth-success"><CheckCircle2 size={16} className="mr-2 inline" />Listo. El registro se guardó en esta vista previa; el backend actual aún no tiene una ruta de alta para compradores.</div> :
+    {sent ? <div className="auth-success"><CheckCircle2 size={16} className="mr-2 inline" />Guardamos tu correo en este navegador. Para entrar, usa una cuenta activa.</div> :
       <form className="auth-form" onSubmit={submit}>
         <label><span className="ticket-label"><UserRound size={14} className="mr-1.5 inline" />Nombre completo</span><input className="ticket-input" required placeholder="Tu nombre" /></label>
         <label><span className="ticket-label"><Mail size={14} className="mr-1.5 inline" />Correo electrónico</span><input className="ticket-input" type="email" required placeholder="correo@ejemplo.com" value={email} onChange={(e) => setEmail(e.target.value)} /></label>

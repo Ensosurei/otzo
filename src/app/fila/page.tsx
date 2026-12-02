@@ -25,7 +25,7 @@ export default function FilaPage() {
       const match = events.find(item => item.id === eventId);
       setEvent(match ?? null);
       setZone(match?.prices.find(item => item.zone === requestedZone)?.zone ?? match?.prices[0]?.zone ?? '');
-    }).finally(() => { if (active) setLoading(false); });
+    }).catch(() => { if (active) setEvent(null); }).finally(() => { if (active) setLoading(false); });
 
     const key = `otzo-queue:${eventId}:${requestedZone}`;
     const saved = Number(sessionStorage.getItem(key));
@@ -48,7 +48,7 @@ export default function FilaPage() {
         <p className="my-4 text-3xl font-extrabold tabular-nums" aria-live="polite">{ahead ? `${ahead} ${ahead === 1 ? 'persona' : 'personas'} delante` : 'Es tu turno'}</p>
         <label className="block text-sm font-semibold" htmlFor="queue-progress">Avance de la fila · {progress}%</label>
         <progress className="mt-2 h-3 w-full accent-[#75439a]" id="queue-progress" value={progress} max={100} />
-        {ahead === 0 && event && zone && event.available > 0 && <Link className="ticket-button mt-5" href={`/asientos?${new URLSearchParams({ evento: event.id, zona: zone })}`}>Elegir asientos</Link>}
+        {ahead === 0 && event && zone && (event.prices.find(item => item.zone === zone)?.available ?? 0) > 0 && <Link className="ticket-button mt-5" href={`/asientos?${new URLSearchParams({ evento: event.id, zona: zone })}`}>Elegir asientos</Link>}
         <Link href="/inicio" className="mt-5 block text-sm font-semibold text-[#75439a]">Volver al catálogo</Link>
       </section>
       <section className="ticket-card p-6">

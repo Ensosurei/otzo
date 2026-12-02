@@ -11,13 +11,14 @@ const categories = ['Todos', 'Música', 'Teatro', 'Cultura'] as const;
 export default function InicioPage() {
   const [events, setEvents] = useState<TicketEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>('Todos');
   const [city, setCity] = useState('Todas las ciudades');
   const [date, setDate] = useState('Cualquier fecha');
 
   useEffect(() => {
-    getEvents().then(setEvents).finally(() => setLoading(false));
+    getEvents().then(setEvents).catch(() => setFailed(true)).finally(() => setLoading(false));
   }, []);
 
   const filtered = useMemo(() => events.filter((event) => {
@@ -78,7 +79,7 @@ export default function InicioPage() {
               <Link className="ticket-button mt-4" href={`/eventos/${event.id}`}>Ver evento <Ticket size={15} /></Link>
             </div>
           </article>)}
-        </div> : <div className="ticket-card p-10 text-center text-sm text-slate-500">No encontramos eventos con esos filtros.</div>}
+        </div> : <div className="ticket-card p-10 text-center text-sm text-slate-500">{failed ? 'El catálogo no está disponible en este momento.' : 'No encontramos eventos con esos filtros.'}</div>}
       </section>
 
       <section className="mt-10 rounded-2xl bg-[#75439a] px-6 py-7 text-white sm:flex sm:items-center sm:justify-between">

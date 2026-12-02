@@ -1,7 +1,7 @@
-import mysql from 'mysql2/promise';
 import type { RowDataPacket } from 'mysql2';
 import { getMongoDb } from '@/lib/mongodb';
-import { sampleEvents, type TicketEvent } from '@/lib/ticket-data';
+import { fallbackEventImage, type TicketEvent } from '@/lib/ticket-data';
+import { getTicketSql } from '@/lib/ticket-sql';
 
 interface CatalogEvent {
   _id: string;
@@ -41,23 +41,12 @@ export async function GET() {
 
     let inventory: InventoryRow[] = [];
     try {
-      const connection = await mysql.createConnection({
-        host: process.env.TIDB_HOST,
-        port: Number(process.env.TIDB_PORT) || 4000,
-        user: process.env.TIDB_USER,
-        password: process.env.TIDB_PASSWORD,
-        database: process.env.TIDB_DATABASE || 'ticket_otzo',
-        connectTimeout: 5000,
-        ssl: { minVersion: 'TLSv1.2' },
-      });
-      try {
-        [inventory] = await connection.query<InventoryRow[]>(
-          'SELECT event_id, zone_name, MIN(price_amount) AS price, SUM(status = ?) AS available, COUNT(*) AS capacity FROM ticket_seats WHERE event_id IN (?) GROUP BY event_id, zone_name',
-          ['AVAILABLE', events.map(event => event._id)],
-        );
-      } finally {
-        await connection.end();
-      }
+      [inventory] = await getTicketSql().query<InventoryRow[]>(
+        `SELECT event_id, zone_name, COALESCE(MIN(CASE WHEN status = 'AVAILABLE' THEN price_amount END), MIN(price_amount)) AS price,
+          SUM(status = 'AVAILABLE') AS available, COUNT(*) AS capacity
+          FROM ticket_seats WHERE event_id IN (?) GROUP BY event_id, zone_name`,
+        [events.map(event => event._id)],
+      );
     } catch {
       // MongoDB can still serve the catalog while TiDB is unavailable.
     }
@@ -76,7 +65,7 @@ export async function GET() {
         venue: venue?.name || '',
         city: venue?.address?.city || '',
         description: event.description || '',
-        image: event.images?.[0]?.url || sampleEvents[0].image,
+        image: event.images?.[0]?.url || fallbackEventImage,
         prices: zones.map(row => ({
           zone: row.zone_name, amount: Number(row.price), available: Number(row.available), capacity: Number(row.capacity),
         })),

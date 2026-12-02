@@ -1,2 +1,3 @@
-import TicketAdminPage from '@/components/ticketotzo/TicketAdminPage';
-export default function AdminBackupsPage() { return <TicketAdminPage section="backups" />; }
+import AdminBackups from '@/components/ticketotzo/AdminBackups';
+
+export default AdminBackups;
