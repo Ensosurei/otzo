@@ -7,10 +7,11 @@ const colors: Record<string, string> = {
   grada: '#d0b5e1', vista: '#a986c4', cabecera: '#ba9ad2',
 };
 
-export function StadiumMap({ selected, prices, onSelect, live = false, livePercents }: {
+export function StadiumMap({ selected, prices, onSelect, includeEmpty = false, live = false, livePercents }: {
   selected?: string;
   prices?: ZonePrice[];
   onSelect?: (name: string) => void;
+  includeEmpty?: boolean;
   live?: boolean;
   livePercents?: ReadonlyMap<string, number>;
 }) {
@@ -22,7 +23,7 @@ export function StadiumMap({ selected, prices, onSelect, live = false, livePerce
       <path d="M12 279 28 100Q46 16 110 14H310Q374 16 392 100L408 279 267 403H153Z" fill="#eee8f1" stroke="#d4c6dc" strokeWidth="2" />
       {sections.map(section => {
         const price = pricesByName.get(section.name);
-        const interactive = !!(onSelect && price);
+        const interactive = Boolean(onSelect && (price || includeEmpty));
         const active = selected === section.name;
         const soldOut = price?.available === 0;
         const estimated = livePercents?.get(section.name);

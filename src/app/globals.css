@@ -20,6 +20,8 @@ body:has(.ticket-header) .theme-fallback { display:none; }
 .toast-card > button { padding:3px; cursor:pointer; border-radius:5px; }
 .toast-card > button:hover { background:var(--ticket-purple-soft); }
 .toast-error { --toast-color:#b54768; }
+.purchase-exit-toast { top:16px; bottom:auto; }
+.purchase-exit-toast .toast-card { grid-template-columns:auto minmax(0,1fr); }
 [data-theme="dark"] .toast-success { --toast-color:#9de1bb; }
 [data-theme="dark"] .toast-error { --toast-color:#f59bb8; }
 .stadium-zone { cursor:pointer; outline:none; }

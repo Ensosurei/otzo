@@ -1,6 +1,6 @@
 import { getSessionAccount } from '@/lib/auth-session';
 import { completeOrder, getSelectionWindow, listOrders, readOrder, reserveSeats, startSelectionWindow } from '@/lib/ticket-purchase';
-import { demoCards, isDemoCardId } from '@/lib/demo-cards';
+import { describeDemoCard } from '@/lib/demo-cards';
 import { getMongoDb } from '@/lib/mongodb';
 import { cachedCatalog } from '@/lib/catalog-snapshot';
 
@@ -62,8 +62,10 @@ export async function POST(request: Request) {
       if (result.expired) return Response.json({ error: 'Tu tiempo de selección ha terminado.' }, { status: 410, headers });
       return Response.json(result, { status: result.code ? 201 : 409, headers });
     }
-    if (data?.action === 'pay' && isDemoCardId(data.cardId) && typeof data.code === 'string' && codePattern.test(data.code)) {
-      await completeOrder(String(user.id), data.code, demoCards[data.cardId].result);
+    if (data?.action === 'pay' && typeof data.code === 'string' && codePattern.test(data.code)) {
+      const card = describeDemoCard(data.cardId);
+      if (!card) return Response.json({ error: 'Ese método de pago no está disponible.' }, { status: 400, headers });
+      await completeOrder(String(user.id), data.code, card.result);
       const order = await readOrder(String(user.id), data.code);
       if (order) return Response.json(order, { headers });
     }

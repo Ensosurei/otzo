@@ -7,7 +7,7 @@ import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
 import { CardFields } from '@/components/ticketotzo/CardFields';
 import { CloseAccount } from '@/components/ticketotzo/CloseAccount';
 import { useToast } from '@/components/ticketotzo/Toasts';
-import { demoCards, identifyDemoCard, isDemoCardId, type DemoCardId } from '@/lib/demo-cards';
+import { describeDemoCard, identifyDemoCard } from '@/lib/demo-cards';
 import { ticketDateTime, type TicketOrder } from '@/lib/purchase-data';
 
 interface Account {
@@ -22,7 +22,7 @@ export default function PerfilPage() {
   const [account, setAccount] = useState<Account | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
-  const [card, setCard] = useState<DemoCardId | null>(null);
+  const [cardId, setCardId] = useState<string | null>(null);
   const [cardLoading, setCardLoading] = useState(true);
   const [cardError, setCardError] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -52,7 +52,7 @@ export default function PerfilPage() {
     fetch('/api/profile/payment', request).then(async response => {
       if (!response.ok) throw new Error();
       const result = await response.json();
-      if (!controller.signal.aborted) setCard(isDemoCardId(result.cardId) ? result.cardId : null);
+      if (!controller.signal.aborted) setCardId(describeDemoCard(result.cardId) ? result.cardId : null);
     }).catch(() => {
       if (!controller.signal.aborted) setCardError(true);
     }).finally(() => { if (!controller.signal.aborted) setCardLoading(false); });
@@ -64,7 +64,7 @@ export default function PerfilPage() {
     return () => controller.abort();
   }, [account]);
 
-  async function updateCard(cardId: DemoCardId | null) {
+  async function updateCard(cardId: string | null) {
     if (saving) return;
     setSaving(true);
     try {
@@ -72,7 +72,7 @@ export default function PerfilPage() {
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cardId }),
       });
       if (!response.ok) throw new Error();
-      setCard(cardId);
+      setCardId(cardId);
       setEditing(false);
       notify('success', cardId ? 'Método de pago guardado.' : 'Método de pago eliminado.');
     } catch {
@@ -92,6 +92,7 @@ export default function PerfilPage() {
     else notify('error', 'Revisa los datos de la tarjeta.');
   }
 
+  const card = describeDemoCard(cardId);
   const now = Date.now();
   const seen = new Set<string>();
   const past = (orders ?? []).filter(order => {
@@ -131,7 +132,7 @@ export default function PerfilPage() {
                   </div>
                 </fieldset>
               </form> : <>
-                <p className="ticket-subtitle mt-2">{card ? `Tarjeta •••• ${demoCards[card].last4} · ${demoCards[card].expires}` : 'Todavía no tienes una tarjeta guardada.'}</p>
+                <p className="ticket-subtitle mt-2">{card ? `Tarjeta •••• ${card.last4} · ${card.expires}` : 'Todavía no tienes una tarjeta guardada.'}</p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   <button type="button" className="ticket-button secondary" onClick={() => setEditing(true)} disabled={saving}>
                     {card ? 'Cambiar tarjeta' : 'Agregar tarjeta'}

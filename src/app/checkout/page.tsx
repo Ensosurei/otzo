@@ -9,12 +9,12 @@ import { useToast } from '@/components/ticketotzo/Toasts';
 import { SeatSelection } from '@/components/ticketotzo/SeatSelection';
 import { CardFields } from '@/components/ticketotzo/CardFields';
 import { PurchaseCountdown, useCountdown } from '@/components/ticketotzo/PurchaseCountdown';
-import { demoCards, identifyDemoCard, isDemoCardId, type DemoCardId } from '@/lib/demo-cards';
+import { describeDemoCard, identifyDemoCard } from '@/lib/demo-cards';
 import { getEvent, money, invalidateCatalog } from '@/lib/ticket-data';
 import type { TicketOrder } from '@/lib/purchase-data';
 
 export default function CheckoutPage() {
-  return <TicketFrame><Suspense fallback={<p className="ticket-subtitle">Abriendo tu compra…</p>}><CheckoutSteps /></Suspense></TicketFrame>;
+  return <Suspense fallback={<TicketFrame><p className="ticket-subtitle">Abriendo tu compra…</p></TicketFrame>}><CheckoutSteps /></Suspense>;
 }
 
 function CheckoutSteps() {
@@ -23,7 +23,7 @@ function CheckoutSteps() {
   const eventId = search.get('evento');
   if (code) return <Payment key={code} code={code} />;
   if (eventId) return <SeatSelection key={eventId} eventId={eventId} />;
-  return <p className="ticket-subtitle">Elige un <Link href="/inicio" className="font-bold underline">evento</Link> para comenzar tu compra.</p>;
+  return <TicketFrame><p className="ticket-subtitle">Elige un <Link href="/inicio" className="font-bold underline">evento</Link> para comenzar tu compra.</p></TicketFrame>;
 }
 
 function Payment({ code }: { code: string }) {
@@ -31,7 +31,7 @@ function Payment({ code }: { code: string }) {
   const [order, setOrder] = useState<TicketOrder | null>(null);
   const [title, setTitle] = useState('');
   const [cover, setCover] = useState('');
-  const [savedCard, setSavedCard] = useState<DemoCardId | null>(null);
+  const [savedCardId, setSavedCardId] = useState<string | null>(null);
   const [useSaved, setUseSaved] = useState(true);
   const [message, setMessage] = useState('Consultando selección…');
   const [busy, setBusy] = useState(false);
@@ -62,7 +62,7 @@ function Payment({ code }: { code: string }) {
     void fetch('/api/profile/payment', { cache: 'no-store', signal: controller.signal }).then(async response => {
       if (!response.ok) return;
       const result = await response.json();
-      if (!controller.signal.aborted && isDemoCardId(result.cardId)) setSavedCard(result.cardId);
+      if (!controller.signal.aborted && describeDemoCard(result.cardId)) setSavedCardId(result.cardId);
     }).catch(() => {});
     return () => controller.abort();
   }, [code, refresh]);
@@ -77,6 +77,7 @@ function Payment({ code }: { code: string }) {
 
   const expiresAt = order?.expiresAt;
   const seconds = useCountdown(expiresAt) ?? 0;
+  const savedCard = describeDemoCard(savedCardId);
 
   const pendingTicket = order?.status === 'PAID' && !order.ticketsReady;
   useEffect(() => {
@@ -90,7 +91,7 @@ function Payment({ code }: { code: string }) {
     if (!order || seconds === 0 || busy || unavailable) return;
     const paymentForm = form.currentTarget;
     const fields = new FormData(paymentForm);
-    const cardId = useSaved && savedCard ? savedCard : identifyDemoCard(
+    const cardId = useSaved && savedCardId ? savedCardId : identifyDemoCard(
       String(fields.get('cardNumber') || ''), String(fields.get('cardExpiry') || ''), String(fields.get('cardCode') || ''),
     );
     if (!cardId) {
@@ -122,7 +123,7 @@ function Payment({ code }: { code: string }) {
     }
   }
 
-  if (order?.status === 'PAID') return <section className="ticket-card purchase-enter mx-auto max-w-xl overflow-hidden">
+  if (order?.status === 'PAID') return <TicketFrame><section className="ticket-card purchase-enter mx-auto max-w-xl overflow-hidden">
       {cover && <img src={cover} alt="" className="aspect-[3/1] w-full object-cover" />}
       <div className="p-7 text-center">
       <CircleCheck className="purchase-check mx-auto mb-4" size={52} aria-hidden />
@@ -132,17 +133,18 @@ function Payment({ code }: { code: string }) {
       {pendingTicket && <p role="status">Tu boleto digital se está sincronizando. Conserva tu folio.</p>}
       <Link href={`/boletos?orden=${encodeURIComponent(order.code)}`} className="ticket-button mt-5">Ver mis entradas</Link>
       </div>
-    </section>
-  ;
+    </section></TicketFrame>;
 
-  if (!order) return <div className="purchase-enter">
+  if (!order) return <TicketFrame><div className="purchase-enter">
     <p role="status" className="mt-8 text-slate-600">{message}</p>
     {unavailable && code && <button className="ticket-button secondary mt-3" onClick={() => void refresh(code)}>Volver a consultar</button>}
     <Link href="/inicio" className="mt-4 block text-sm font-semibold text-[#75439a]">Volver al catálogo</Link>
-  </div>;
+  </div></TicketFrame>;
 
   const valid = order.status === 'RESERVED' || order.status === 'PAYMENT_RETRY';
-  return <div className="purchase-enter">
+  return <TicketFrame leaveWarning={valid && seconds > 0
+    ? 'Se perderán los datos que hayas escrito. Tus asientos seguirán apartados hasta que venza el tiempo.'
+    : undefined}><div className="purchase-enter">
     <p className="ticket-eyebrow">Compra · Paso 2 de 2</p>
     <h1 className="ticket-title">Completa tu compra</h1>
     <PurchaseCountdown seconds={valid ? seconds : 0} label="Tiempo restante de tu apartado" />
@@ -151,10 +153,10 @@ function Payment({ code }: { code: string }) {
         <h2 className="mb-4 flex items-center gap-2 font-extrabold"><CreditCard size={19} aria-hidden /> Método de pago</h2>
         {valid && seconds > 0 && <fieldset disabled={busy || unavailable} className="grid gap-4">
           {savedCard && <div className="flex flex-wrap items-center gap-3">
-            <button type="button" className="ticket-button secondary" aria-pressed={useSaved} onClick={() => setUseSaved(true)}>Usar tarjeta •••• {demoCards[savedCard].last4}</button>
+            <button type="button" className="ticket-button secondary" aria-pressed={useSaved} onClick={() => setUseSaved(true)}>Usar tarjeta •••• {savedCard.last4}</button>
             <button type="button" className="ticket-button secondary" aria-pressed={!useSaved} onClick={() => setUseSaved(false)}>Otra tarjeta</button>
           </div>}
-          {(!savedCard || !useSaved) && <CardFields />}
+          {(!savedCard || !useSaved) && <CardFields key={order.status} />}
         </fieldset>}
         {order.status === 'PAYMENT_RETRY' && <p className="mt-3 text-sm" role="status">El pago fue rechazado. Prueba con otra tarjeta antes de que venza tu apartado.</p>}
         {message && <p className="mt-2 text-sm" role="status">{message}</p>}
@@ -177,5 +179,5 @@ function Payment({ code }: { code: string }) {
       </div>
       </section>
     </form>
-  </div>;
+  </div></TicketFrame>;
 }

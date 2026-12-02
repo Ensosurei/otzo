@@ -209,7 +209,11 @@ export default function AdminEvents() {
   }
 
   return <TicketFrame admin>
-    <h1 className="ticket-title">Gestión de eventos</h1>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h1 className="ticket-title">Gestión de eventos</h1>
+      {esAdmin && <button className="ticket-button" type="button" disabled={loading || saving || checkingCover || loadFailed}
+        onClick={() => edit(blankEvent)}><Plus size={16} /> Nuevo evento</button>}
+    </div>
     {!cargado ? <p className="ticket-subtitle">Verificando acceso…</p> : servicioNoDisponible ? (
       <p className="ticket-subtitle" role="status">No pudimos verificar el acceso. Intenta de nuevo en unos minutos.</p>
     ) : !allowed ? (
@@ -234,17 +238,16 @@ export default function AdminEvents() {
           </div>}
         </AdminEventFilters>
       </section>}
-      <div id="event-editor-toolbar" className="ticket-card my-5 flex scroll-mt-5 flex-wrap items-center justify-between gap-3 p-4">
-        {editorOpen && <nav aria-label="Secciones del evento" className="category-tabs">
+      {editorOpen && <div id="event-editor-toolbar" className="ticket-card my-5 flex scroll-mt-5 flex-wrap items-center justify-between gap-3 p-4">
+        <nav aria-label="Secciones del evento" className="category-tabs">
           {tabs.filter(item => draft.id || item !== 'Tarifas').map(item => <button key={item} type="button" className={`category-tab ${item === tab ? 'active' : ''}`}
             aria-pressed={item === tab} onClick={() => setTab(item)}>{item}</button>)}
-        </nav>}
-        {editorOpen ? <button className="ticket-button secondary ml-auto" type="button" disabled={saving || checkingCover}
+        </nav>
+        <button className="ticket-button secondary ml-auto" type="button" disabled={saving || checkingCover}
           onClick={() => { setEditorOpen(false); setDraft(blankEvent); setVerifiedCover(null); document.getElementById('admin-catalog')?.scrollIntoView({ block: 'start' }); }}>
           <X size={15} /> {esAdmin ? 'Cancelar' : 'Cerrar'}
-        </button> : esAdmin && <button className="ticket-button ml-auto" type="button" disabled={loading || saving || checkingCover || loadFailed}
-          onClick={() => edit(blankEvent)}><Plus size={16} /> Nuevo evento</button>}
-      </div>
+        </button>
+      </div>}
       {loadFailed ? <button className="ticket-button secondary" type="button" onClick={() => void refresh()}>Reintentar</button>
         : loading ? <p className="ticket-subtitle">Cargando eventos…</p>
         : editorOpen && <div className="admin-grid">
@@ -269,7 +272,7 @@ export default function AdminEvents() {
                       </select>
                     </label>
                     <div className="rounded-xl bg-slate-50 p-4">
-                      <StadiumMap prices={draft.prices} selected={selectedZone} onSelect={setPriceZone} />
+                      <StadiumMap prices={draft.prices} selected={selectedZone} includeEmpty={esAdmin} onSelect={saving ? undefined : setPriceZone} />
                     </div>
                     <form key={`${draft.id}:${selectedZone}:${selectedPrice?.capacity}:${selectedPrice?.amount}`} className="grid gap-3 sm:grid-cols-2" onSubmit={event => {
                       event.preventDefault();
@@ -305,7 +308,8 @@ export default function AdminEvents() {
                   <p className="text-xs text-slate-500" id="cover-help">Pega el enlace de la imagen que quieres usar.</p>
                 </> : <div className="rounded-xl bg-slate-50 p-4">
                   <h2 className="font-extrabold">Plano del recinto</h2>
-                  <StadiumMap prices={draft.prices ?? undefined} />
+                  <StadiumMap prices={draft.prices ?? undefined} selected={draft.id ? undefined : initialZone}
+                    includeEmpty={esAdmin && !draft.id} onSelect={esAdmin && !draft.id && !saving ? setInitialZone : undefined} />
                 </div>}
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label><span className="ticket-label">Recinto</span><input className="ticket-input" value={draft.venue} onChange={event => update('venue', event.target.value)} maxLength={160} required /></label>

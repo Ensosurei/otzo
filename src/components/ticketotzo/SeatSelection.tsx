@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, Armchair, X } from 'lucide-react';
 import { ZonePicker } from '@/components/ticketotzo/ZonePicker';
+import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
 import { useToast } from '@/components/ticketotzo/Toasts';
 import { PurchaseCountdown, useCountdown } from '@/components/ticketotzo/PurchaseCountdown';
 import { getEvent, invalidateCatalog, money, readSeats, type EventSeat, type TicketEvent } from '@/lib/ticket-data';
@@ -27,6 +28,7 @@ export function SeatSelection({ eventId }: { eventId: string }) {
   const [deadline, setDeadline] = useState<number | null>(null);
   const seconds = useCountdown(deadline);
   const request = useRef<{ selection: string; id: string } | null>(null);
+  const leaving = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -100,18 +102,21 @@ export function SeatSelection({ eventId }: { eventId: string }) {
     const ids = choices.map(seat => seat.id).sort();
     const selection = ids.join(',');
     if (request.current?.selection !== selection) request.current = { selection, id: crypto.randomUUID() };
+    leaving.current = false;
     setBusy(true);
     try {
       const response = await fetch('/api/purchase', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'reserve', eventId, ids, requestId: request.current.id }),
       });
+      if (leaving.current) return;
       if (response.status === 401) {
         setNeedsLogin(true);
         notify('error', 'Inicia sesión para conservar tu apartado.');
         return;
       }
       const result = await response.json();
+      if (leaving.current) return;
       if (response.status === 410) {
         setDeadline(Date.now());
         notify('error', 'Tu tiempo de selección terminó.');
@@ -129,6 +134,7 @@ export function SeatSelection({ eventId }: { eventId: string }) {
       invalidateCatalog();
       router.replace(`/checkout?orden=${encodeURIComponent(result.code)}`);
     } catch {
+      if (leaving.current) return;
       setUnavailable(true);
       notify('error', 'No pudimos verificar el apartado. Intenta otra vez.');
     } finally {
@@ -136,14 +142,16 @@ export function SeatSelection({ eventId }: { eventId: string }) {
     }
   }
 
-  if (!event) return <div className="purchase-enter">
+  if (!event) return <TicketFrame><div className="purchase-enter">
     <h1 className="ticket-title">Elige tus asientos</h1>
     <p className="ticket-subtitle">{loading ? 'Cargando el evento…' : message || 'Evento no disponible.'}</p>
     <Link href="/inicio" className="ticket-button secondary mt-4">Volver a eventos</Link>
-  </div>;
+  </div></TicketFrame>;
   const total = choices.reduce((sum, seat) => sum + Math.round(seat.amount * 100), 0) / 100;
 
-  return <div className="purchase-enter">
+  return <TicketFrame leaveWarning={(choices.length || busy) && seconds !== 0
+    ? 'Se perderá tu selección de asientos si sales antes de continuar al pago.'
+    : undefined} onLeave={() => { leaving.current = true; }}><div className="purchase-enter">
     <p className="ticket-eyebrow">Compra · Paso 1 de 2</p>
     <h1 className="ticket-title">Elige tus asientos</h1>
     <p className="ticket-subtitle mb-5">{event.title}</p>
@@ -198,5 +206,5 @@ export function SeatSelection({ eventId }: { eventId: string }) {
         }}>Empezar otra selección</button>}
       </aside>
     </div>
-  </div>;
+  </div></TicketFrame>;
 }

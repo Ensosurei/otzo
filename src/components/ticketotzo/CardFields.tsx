@@ -22,7 +22,7 @@ export function CardFields() {
         <input className="ticket-input" name="cardExpiry" inputMode="numeric" autoComplete="off" placeholder="MM/AA"
           value={expiry} onChange={event => updateExpiry(event.target.value)} pattern="(0[1-9]|1[0-2])/[0-9]{2}" required /></label>
       <label><span className="ticket-label">Código de seguridad</span>
-        <input className="ticket-input" name="cardCode" type="password" inputMode="numeric" autoComplete="off" maxLength={3} required /></label>
+        <input className="ticket-input" name="cardCode" type="password" inputMode="numeric" autoComplete="off" minLength={3} maxLength={4} pattern="[0-9]{3,4}" required /></label>
     </div>
     <p className="ticket-subtitle text-xs">Usa únicamente los datos de una tarjeta ficticia habilitada.</p>
   </div>;

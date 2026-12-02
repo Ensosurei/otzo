@@ -81,7 +81,8 @@ export default function FilaPage() {
   const done = queueSize - ahead;
   const progress = done / queueSize;
   const estimates = new Map(prices.map(zone => [zone.zone, estimatedPercent(zone, progress)]));
-  return <TicketFrame>
+  return <TicketFrame leaveWarning={id ? 'Si sales, perderás tu lugar en la fila de este evento.' : undefined}
+    onLeave={() => sessionStorage.removeItem(`otzo-queue-v2:${id}`)}>
     <div className="purchase-enter">
       <h1 className="ticket-title">Fila virtual</h1>
       <p className="ticket-subtitle mb-6">{event?.title || 'Tu próximo evento'}</p>

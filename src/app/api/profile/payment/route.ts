@@ -1,6 +1,6 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { getSessionAccount } from '@/lib/auth-session';
-import { isDemoCardId } from '@/lib/demo-cards';
+import { describeDemoCard } from '@/lib/demo-cards';
 import { getTicketSql, lockActiveUser, withTicketTransaction } from '@/lib/ticket-sql';
 
 const headers = { 'Cache-Control': 'no-store' };
@@ -24,7 +24,7 @@ export async function PUT(request: Request) {
     const account = await getSessionAccount();
     if (!account) return json({ error: 'Inicia sesión para continuar.' }, 401);
     const payload = await request.json().catch(() => null);
-    if (!payload || (payload.cardId !== null && !isDemoCardId(payload.cardId))) {
+    if (!payload || (payload.cardId !== null && !describeDemoCard(payload.cardId))) {
       return json({ error: 'Ese método de pago no está disponible.' }, 400);
     }
     const saved = await withTicketTransaction(async db => {
