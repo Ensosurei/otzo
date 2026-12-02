@@ -5,6 +5,16 @@ import { withTicketTransaction } from '@/lib/ticket-sql';
 
 export class InventoryConflict extends Error {}
 
+const seatsPerRow = 20;
+
+function rowName(index: number) {
+  let label = '';
+  for (let value = index + 1; value > 0; value = Math.floor((value - 1) / 26)) {
+    label = String.fromCharCode(65 + (value - 1) % 26) + label;
+  }
+  return label;
+}
+
 export async function configureZone(eventId: string, venueId: string | null, sectionId: string | null, zone: string, capacity: number, amount: number) {
   await withTicketTransaction(async db => {
     const [seats] = await db.execute<RowDataPacket[]>(
@@ -28,12 +38,12 @@ export async function configureZone(eventId: string, venueId: string | null, sec
       await db.query('DELETE FROM ticket_seats WHERE seat_id IN (?)', [removable.slice(0, -change).map(seat => seat.id)]);
     }
     if (change > 0) {
-      const numbers = new Set(seats.filter(seat => seat.rowLabel === 'A').map(seat => seat.seatNumber));
+      const used = new Set(seats.map(seat => JSON.stringify([seat.rowLabel.toUpperCase(), seat.seatNumber])));
       const newSeats = [];
-      let number = 1;
-      while (newSeats.length < change) {
-        if (!numbers.has(String(number))) newSeats.push([eventId, venueId, sectionId, zone, 'A', String(number), amount]);
-        number++;
+      for (let slot = 0; newSeats.length < change; slot++) {
+        const row = rowName(Math.floor(slot / seatsPerRow));
+        const number = String(slot % seatsPerRow + 1);
+        if (!used.has(JSON.stringify([row, number]))) newSeats.push([eventId, venueId, sectionId, zone, row, number, amount]);
       }
       for (let offset = 0; offset < newSeats.length; offset += 500) {
         await db.query(

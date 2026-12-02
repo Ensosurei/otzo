@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { CircleCheck, CreditCard, LockKeyhole } from 'lucide-react';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
@@ -9,6 +9,7 @@ import { useToast } from '@/components/ticketotzo/Toasts';
 import { SeatSelection } from '@/components/ticketotzo/SeatSelection';
 import { CardFields } from '@/components/ticketotzo/CardFields';
 import { PurchaseCountdown, useCountdown } from '@/components/ticketotzo/PurchaseCountdown';
+import { CancelPurchase } from '@/components/ticketotzo/CancelPurchase';
 import { describeDemoCard, identifyDemoCard } from '@/lib/demo-cards';
 import { getEvent, money, invalidateCatalog } from '@/lib/ticket-data';
 import type { TicketOrder } from '@/lib/purchase-data';
@@ -28,6 +29,7 @@ function CheckoutSteps() {
 
 function Payment({ code }: { code: string }) {
   const notify = useToast();
+  const router = useRouter();
   const [order, setOrder] = useState<TicketOrder | null>(null);
   const [title, setTitle] = useState('');
   const [cover, setCover] = useState('');
@@ -35,6 +37,7 @@ function Payment({ code }: { code: string }) {
   const [useSaved, setUseSaved] = useState(true);
   const [message, setMessage] = useState('Consultando selección…');
   const [busy, setBusy] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
 
   const refresh = useCallback(async (id: string, signal?: AbortSignal) => {
@@ -77,7 +80,22 @@ function Payment({ code }: { code: string }) {
 
   const expiresAt = order?.expiresAt;
   const seconds = useCountdown(expiresAt) ?? 0;
+  const selectionSeconds = useCountdown(order?.selectionExpiresAt) ?? 0;
+  const valid = order?.status === 'RESERVED' || order?.status === 'PAYMENT_RETRY';
+  const grace = valid && !selectionSeconds && seconds > 0;
+  const expired = order?.status === 'EXPIRED' || (valid && seconds === 0);
   const savedCard = describeDemoCard(savedCardId);
+
+  useEffect(() => {
+    if (!eventId || busy || cancelling) return;
+    if (expired) {
+      invalidateCatalog();
+      notify('error', 'Terminó el tiempo para pagar. Los asientos se liberaron.');
+      router.replace(`/eventos/${encodeURIComponent(eventId)}`);
+    } else if (order?.status === 'CANCELLED') {
+      router.replace('/');
+    }
+  }, [eventId, expired, busy, cancelling, order?.status, notify, router]);
 
   const pendingTicket = order?.status === 'PAID' && !order.ticketsReady;
   useEffect(() => {
@@ -88,7 +106,7 @@ function Payment({ code }: { code: string }) {
 
   async function submit(form: FormEvent<HTMLFormElement>) {
     form.preventDefault();
-    if (!order || seconds === 0 || busy || unavailable) return;
+    if (!order || seconds === 0 || busy || cancelling || unavailable) return;
     const paymentForm = form.currentTarget;
     const fields = new FormData(paymentForm);
     const cardId = useSaved && savedCardId ? savedCardId : identifyDemoCard(
@@ -141,17 +159,17 @@ function Payment({ code }: { code: string }) {
     <Link href="/inicio" className="mt-4 block text-sm font-semibold text-[#75439a]">Volver al catálogo</Link>
   </div></TicketFrame>;
 
-  const valid = order.status === 'RESERVED' || order.status === 'PAYMENT_RETRY';
   return <TicketFrame leaveWarning={valid && seconds > 0
     ? 'Se perderán los datos que hayas escrito. Tus asientos seguirán apartados hasta que venza el tiempo.'
     : undefined}><div className="purchase-enter">
     <p className="ticket-eyebrow">Compra · Paso 2 de 2</p>
     <h1 className="ticket-title">Completa tu compra</h1>
-    <PurchaseCountdown seconds={valid ? seconds : 0} label="Tiempo restante de tu apartado" />
+    <PurchaseCountdown seconds={valid ? (grace ? seconds : selectionSeconds) : 0}
+      label={grace ? 'Tiempo adicional para pagar' : 'Tiempo restante de tu apartado'} />
     <form onSubmit={submit} className="admin-grid mt-6">
       <section className="ticket-card self-start p-5">
         <h2 className="mb-4 flex items-center gap-2 font-extrabold"><CreditCard size={19} aria-hidden /> Método de pago</h2>
-        {valid && seconds > 0 && <fieldset disabled={busy || unavailable} className="grid gap-4">
+        {valid && seconds > 0 && <fieldset disabled={busy || cancelling || unavailable} className="grid gap-4">
           {savedCard && <div className="flex flex-wrap items-center gap-3">
             <button type="button" className="ticket-button secondary" aria-pressed={useSaved} onClick={() => setUseSaved(true)}>Usar tarjeta •••• {savedCard.last4}</button>
             <button type="button" className="ticket-button secondary" aria-pressed={!useSaved} onClick={() => setUseSaved(false)}>Otra tarjeta</button>
@@ -160,11 +178,13 @@ function Payment({ code }: { code: string }) {
         </fieldset>}
         {order.status === 'PAYMENT_RETRY' && <p className="mt-3 text-sm" role="status">El pago fue rechazado. Prueba con otra tarjeta antes de que venza tu apartado.</p>}
         {message && <p className="mt-2 text-sm" role="status">{message}</p>}
-        <button className="ticket-button mt-5" type="submit" disabled={!valid || busy || unavailable || seconds === 0}>
+        <button className="ticket-button mt-5" type="submit" disabled={!valid || busy || cancelling || unavailable || seconds === 0}>
           <LockKeyhole size={15} aria-hidden /> {busy ? 'Confirmando…' : `Pagar ${money(order.total)} MXN`}
         </button>
         {unavailable && <button type="button" className="ticket-button secondary mt-3 sm:ml-3" onClick={() => void refresh(code)}>Volver a consultar</button>}
-        {!seconds && <Link className="ticket-button secondary mt-3 sm:ml-3" href={`/checkout?evento=${encodeURIComponent(order.eventId)}`}>Elegir otros asientos</Link>}
+        {valid && seconds > 0 && <CancelPurchase target={{ code }} disabled={busy} cancelling={cancelling} onCancelling={setCancelling}
+          onCancelled={() => setOrder(current => current ? { ...current, status: 'CANCELLED' } : null)}
+          onStatusChanged={() => void refresh(code)} />}
       </section>
       <section className="ticket-card self-start overflow-hidden">
       {cover && <img src={cover} alt="" className="aspect-[3/1] w-full object-cover" />}

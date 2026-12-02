@@ -1,5 +1,5 @@
 import { getSessionAccount } from '@/lib/auth-session';
-import { completeOrder, getSelectionWindow, listOrders, readOrder, reserveSeats, startSelectionWindow } from '@/lib/ticket-purchase';
+import { cancelCheckout, completeOrder, getSelectionWindow, listOrders, readOrder, reserveSeats, startSelectionWindow } from '@/lib/ticket-purchase';
 import { describeDemoCard } from '@/lib/demo-cards';
 import { getMongoDb } from '@/lib/mongodb';
 import { cachedCatalog } from '@/lib/catalog-snapshot';
@@ -46,6 +46,17 @@ export async function POST(request: Request) {
     const user = await getSessionAccount();
     if (!user) return signIn();
     const data = await request.json().catch(() => null);
+    if (data?.action === 'cancel') {
+      const target = typeof data.code === 'string' && codePattern.test(data.code) ? { code: data.code }
+        : !data.code && typeof data.eventId === 'string' && checkoutEvent.test(data.eventId) ? { eventId: data.eventId } : null;
+      if (!target) return Response.json({ error: 'No encontramos esa compra.' }, { status: 400, headers });
+      const status = await cancelCheckout(String(user.id), target);
+      if (status === 'signed-out') return signIn();
+      if (status === 'missing') return Response.json({ error: 'No encontramos esa compra.' }, { status: 404, headers });
+      if (status === 'paid') return Response.json({ error: 'El pago de esta compra ya se confirmó.' }, { status: 409, headers });
+      if (status === 'expired') return Response.json({ error: 'El apartado ya venció.' }, { status: 410, headers });
+      return Response.json({ cancelled: true }, { headers });
+    }
     if (data?.action === 'start-selection' && typeof data.eventId === 'string' && checkoutEvent.test(data.eventId)) {
       if (!await published(data.eventId)) return eventUnavailable();
       const expiresAt = await startSelectionWindow(user.id, data.eventId);

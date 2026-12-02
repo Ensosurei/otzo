@@ -3,6 +3,8 @@ export type EventCategory = 'Música' | 'Teatro' | 'Cultura';
 export interface EventSeat {
   id: string;
   label: string;
+  rowLabel: string;
+  number: string;
   amount: number;
   available: boolean;
 }

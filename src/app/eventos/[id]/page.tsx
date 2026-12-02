@@ -54,8 +54,8 @@ export default function EventDetailPage() {
       <section className="ticket-card p-5 sm:p-6">
         <h3 className="font-extrabold">Políticas del evento</h3>
         <div className="mt-4 grid gap-4 text-xs leading-relaxed text-slate-500">
-          <p><strong className="block text-slate-700">Expiración</strong>Al seleccionar asientos y continuar, tendrás un tiempo limitado para completar la compra.</p>
-          <p><strong className="block text-slate-700">No reembolso ni cambios</strong>No se admiten cancelaciones ni cambios de fecha, zona o asientos.</p>
+          <p><strong className="block text-slate-700">Tiempo de compra</strong>Tienes cinco minutos desde que abres la selección de asientos. Si pasas al pago a tiempo, cuentas con dos minutos adicionales.</p>
+          <p><strong className="block text-slate-700">Cancelaciones y cambios</strong>Puedes cancelar antes de pagar. Una vez confirmado el pago, no se admiten cambios ni devoluciones.</p>
           <p><strong className="block text-slate-700">Límite de boletos</strong>Se establece un máximo de 4 boletos por cuenta para este concierto.</p>
           <p><strong className="block text-slate-700">Cancelación del evento</strong>Si el evento se cancela, se procederá al reembolso del costo nominal del boleto.</p>
         </div>

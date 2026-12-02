@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS ticket_seats (
   hold_order_id BIGINT UNSIGNED NULL,
   held_at TIMESTAMP(3) NULL,
   hold_expires_at TIMESTAMP(3) NULL COMMENT 'Reserva inicial: 5 minutos',
-  payment_grace_until TIMESTAMP(3) NULL COMMENT 'Ventana breve para reintentar un pago declinado',
+  payment_grace_until TIMESTAMP(3) NULL COMMENT 'Plazo final de pago: dos minutos después de la selección',
   sold_at TIMESTAMP(3) NULL,
   created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
@@ -99,7 +99,7 @@ CREATE TABLE IF NOT EXISTS ticket_payment_attempts (
 -- 1) Abrir transacción y seleccionar los asientos solicitados con FOR UPDATE,
 --    siempre en orden ascendente por seat_id para reducir interbloqueos.
 -- 2) Verificar que estén AVAILABLE o que una reserva anterior ya expiró.
--- 3) Cambiar a HELD y fijar hold_expires_at a cinco minutos.
--- 4) Ante pago declinado, conservar el bloqueo hasta payment_grace_until.
+-- 3) Cambiar a HELD con el plazo de selección iniciado al abrir la pantalla.
+-- 4) Conservar el apartado hasta dos minutos después de ese plazo durante el pago.
 -- 5) Solo después del pago aprobado cambiar a SOLD y confirmar la orden.
 -- 6) Emitir el documento de MongoDB tickets de forma idempotente después del pago.

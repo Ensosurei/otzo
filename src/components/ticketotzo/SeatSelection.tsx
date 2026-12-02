@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowRight, Armchair, X } from 'lucide-react';
+import { ArrowRight, X } from 'lucide-react';
 import { ZonePicker } from '@/components/ticketotzo/ZonePicker';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
 import { useToast } from '@/components/ticketotzo/Toasts';
 import { PurchaseCountdown, useCountdown } from '@/components/ticketotzo/PurchaseCountdown';
+import { SeatRows } from '@/components/ticketotzo/SeatRows';
+import { CancelPurchase } from '@/components/ticketotzo/CancelPurchase';
 import { getEvent, invalidateCatalog, money, readSeats, type EventSeat, type TicketEvent } from '@/lib/ticket-data';
 
 type SeatChoice = EventSeat & { zone: string };
@@ -22,6 +24,9 @@ export function SeatSelection({ eventId }: { eventId: string }) {
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [clockError, setClockError] = useState(false);
+  const [clockRetry, setClockRetry] = useState(0);
   const [retry, setRetry] = useState(0);
   const [unavailable, setUnavailable] = useState(false);
   const [needsLogin, setNeedsLogin] = useState(false);
@@ -41,15 +46,29 @@ export function SeatSelection({ eventId }: { eventId: string }) {
   }, [eventId]);
 
   useEffect(() => {
+    if (!event) return;
     const controller = new AbortController();
-    fetch(`/api/purchase?seleccion=${encodeURIComponent(eventId)}`, { cache: 'no-store', signal: controller.signal })
+    fetch('/api/purchase', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+      body: JSON.stringify({ action: 'start-selection', eventId }),
+    })
       .then(async response => {
-        if (!response.ok) return;
+        if (controller.signal.aborted) return;
+        if (response.status === 401) { setNeedsLogin(true); return; }
+        if (!response.ok) throw new Error();
         const result = await response.json();
-        if (!controller.signal.aborted && result.expiresAt > Date.now()) setDeadline(current => current ?? result.expiresAt);
-      }).catch(() => {});
+        if (!controller.signal.aborted) setDeadline(result.expiresAt);
+      }).catch(() => {
+        if (!controller.signal.aborted) setClockError(true);
+      });
     return () => controller.abort();
-  }, [eventId]);
+  }, [event, eventId, clockRetry]);
+
+  useEffect(() => {
+    if (seconds !== 0 || busy || cancelling || leaving.current) return;
+    notify('error', 'Terminó el tiempo para elegir tus asientos.');
+    router.replace(`/eventos/${encodeURIComponent(eventId)}`);
+  }, [seconds, busy, cancelling, eventId, notify, router]);
 
   useEffect(() => {
     if (!zone) return;
@@ -66,39 +85,17 @@ export function SeatSelection({ eventId }: { eventId: string }) {
     return () => controller.abort();
   }, [eventId, zone, retry]);
 
-  async function toggleSeat(seat: EventSeat, chosen: boolean) {
+  function toggleSeat(seat: EventSeat, chosen: boolean) {
     if (chosen) {
       setChoices(current => current.filter(item => item.id !== seat.id));
       return;
     }
-    if (busy || seconds === 0) return;
-    if (deadline === null) {
-      setBusy(true);
-      try {
-        const response = await fetch('/api/purchase', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'start-selection', eventId }),
-        });
-        if (response.status === 401) {
-          setNeedsLogin(true);
-          notify('error', 'Inicia sesión para elegir tus asientos.');
-          return;
-        }
-        if (!response.ok) throw new Error();
-        const result = await response.json();
-        setDeadline(result.expiresAt);
-      } catch {
-        notify('error', 'No pudimos iniciar tu selección. Inténtalo de nuevo.');
-        return;
-      } finally {
-        setBusy(false);
-      }
-    }
+    if (busy || cancelling || seconds === null || seconds === 0) return;
     setChoices(current => current.length < 4 && !current.some(item => item.id === seat.id) ? [...current, { ...seat, zone }] : current);
   }
 
   async function reserve() {
-    if (!choices.length || seconds === null || seconds === 0 || busy || (unavailable && !request.current)) return;
+    if (!choices.length || seconds === null || seconds === 0 || busy || cancelling || (unavailable && !request.current)) return;
     const ids = choices.map(seat => seat.id).sort();
     const selection = ids.join(',');
     if (request.current?.selection !== selection) request.current = { selection, id: crypto.randomUUID() };
@@ -132,6 +129,7 @@ export function SeatSelection({ eventId }: { eventId: string }) {
       if (!response.ok) throw new Error();
       if (result.rejected.length) notify('error', 'Algunos lugares se ocuparon. Apartamos los demás.');
       invalidateCatalog();
+      leaving.current = true;
       router.replace(`/checkout?orden=${encodeURIComponent(result.code)}`);
     } catch {
       if (leaving.current) return;
@@ -149,18 +147,22 @@ export function SeatSelection({ eventId }: { eventId: string }) {
   </div></TicketFrame>;
   const total = choices.reduce((sum, seat) => sum + Math.round(seat.amount * 100), 0) / 100;
 
-  return <TicketFrame leaveWarning={(choices.length || busy) && seconds !== 0
+  return <TicketFrame leaveWarning={deadline !== null && seconds !== 0
     ? 'Se perderá tu selección de asientos si sales antes de continuar al pago.'
     : undefined} onLeave={() => { leaving.current = true; }}><div className="purchase-enter">
     <p className="ticket-eyebrow">Compra · Paso 1 de 2</p>
     <h1 className="ticket-title">Elige tus asientos</h1>
     <p className="ticket-subtitle mb-5">{event.title}</p>
-    {seconds !== null && <PurchaseCountdown seconds={seconds} label="Tiempo para completar tu compra" />}
+    {seconds !== null && <PurchaseCountdown seconds={seconds} label="Tiempo para elegir tus asientos" />}
+    {clockError && <div className="mb-4">
+      <p className="ticket-subtitle" role="status">No pudimos iniciar el temporizador.</p>
+      <button className="ticket-button secondary mt-2" type="button" onClick={() => { setClockError(false); setClockRetry(value => value + 1); }}>Reintentar</button>
+    </div>}
     <div className="admin-grid">
       <section className="ticket-card p-5">
         <h2 className="font-extrabold">Encuentra tu lugar</h2>
         <ZonePicker prices={event.prices} selected={zone} onSelect={value => {
-          if (busy || value === zone) return;
+          if (busy || cancelling || value === zone) return;
           setZone(value);
           setSeats([]);
           setUnavailable(false);
@@ -169,16 +171,8 @@ export function SeatSelection({ eventId }: { eventId: string }) {
         {zone && <div className="mt-4 border-t border-slate-100 pt-4">
           <h3 className="font-extrabold">{zone}</h3>
           {message && <p className="mt-1 text-sm text-slate-500" role="status">{message}</p>}
-          <div className="mt-3 flex flex-wrap gap-2">
-            {seats.map(seat => {
-              const chosen = choices.some(item => item.id === seat.id);
-              return <button className="seat-option" key={seat.id} type="button" aria-pressed={chosen}
-                disabled={busy || unavailable || seconds === 0 || !seat.available || (!chosen && choices.length === 4)}
-                onClick={() => void toggleSeat(seat, chosen)}>
-                <Armchair size={17} aria-hidden /> <strong>{seat.label}</strong><span>{money(seat.amount)}</span>
-              </button>;
-            })}
-          </div>
+          <SeatRows key={zone} seats={seats} selected={new Set(choices.map(item => item.id))}
+            disabled={busy || cancelling || unavailable || seconds === null || seconds === 0} onToggle={toggleSeat} />
           {unavailable && !request.current && <button className="ticket-button secondary mt-3" type="button" onClick={() => setRetry(value => value + 1)}>Volver a consultar</button>}
         </div>}
       </section>
@@ -196,14 +190,13 @@ export function SeatSelection({ eventId }: { eventId: string }) {
         </ul>
         <p className="flex justify-between gap-3 border-t border-slate-100 pt-4 font-extrabold"><span>Total</span><span>{money(total)} MXN</span></p>
         <button type="button" className="ticket-button mt-4 w-full"
-          disabled={busy || !choices.length || seconds === null || seconds === 0 || (unavailable && !request.current)} onClick={() => void reserve()}>
+          disabled={busy || cancelling || !choices.length || seconds === null || seconds === 0 || (unavailable && !request.current)} onClick={() => void reserve()}>
           {busy ? 'Apartando…' : unavailable ? 'Verificar apartado' : 'Continuar al pago'} <ArrowRight size={16} aria-hidden />
         </button>
         {needsLogin && <Link className="ticket-button secondary mt-3 w-full"
           href={`/login?${new URLSearchParams({ continuar: `/checkout?evento=${encodeURIComponent(eventId)}` })}`}>Iniciar sesión</Link>}
-        {seconds === 0 && <button className="ticket-button secondary mt-3 w-full" type="button" onClick={() => {
-          setDeadline(null); setChoices([]); request.current = null; setRetry(value => value + 1);
-        }}>Empezar otra selección</button>}
+        <CancelPurchase target={needsLogin ? null : { eventId }} disabled={busy || (!needsLogin && !clockError && deadline === null)}
+          cancelling={cancelling} onCancelling={setCancelling} onCancelled={() => { leaving.current = true; }} />
       </aside>
     </div>
   </div></TicketFrame>;

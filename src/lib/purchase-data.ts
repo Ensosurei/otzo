@@ -13,6 +13,7 @@ export interface TicketOrder {
   code: string;
   eventId: string;
   status: OrderStatus;
+  selectionExpiresAt: number;
   expiresAt: number;
   purchasedAt: number | null;
   total: number;
