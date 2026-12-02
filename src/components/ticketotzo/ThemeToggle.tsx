@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Moon, Sun } from 'lucide-react';
 
-export function ThemeToggle() {
+const ThemeContext = createContext({ dark: false, toggle: () => {} });
+
+export function ThemeProvider({ children }: { children: ReactNode }) {
   const [dark, setDark] = useState(false);
   useEffect(() => {
     const root = document.documentElement;
@@ -20,7 +22,15 @@ export function ThemeToggle() {
     setDark(next);
   }
 
-  return <button type="button" className="icon-button theme-toggle" onClick={toggle}
+  return <ThemeContext.Provider value={{ dark, toggle }}>
+    {children}
+    <div className="theme-fallback"><ThemeToggle /></div>
+  </ThemeContext.Provider>;
+}
+
+export function ThemeToggle() {
+  const { dark, toggle } = useContext(ThemeContext);
+  return <button type="button" className="icon-button" onClick={toggle}
     aria-label={dark ? 'Activar modo claro' : 'Activar modo oscuro'} title={dark ? 'Modo claro' : 'Modo oscuro'}>
     {dark ? <Sun size={18} /> : <Moon size={18} />}
   </button>;

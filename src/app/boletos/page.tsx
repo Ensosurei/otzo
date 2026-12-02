@@ -2,30 +2,48 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CalendarDays, CheckCircle2, MapPin, Ticket } from 'lucide-react';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
-import { money } from '@/lib/ticket-data';
-
-interface Order { id: string; title: string; artist: string; date: string; venue: string; zone: string; quantity: number; total: number; status: string }
+import { getEvents, money } from '@/lib/ticket-data';
+import type { TicketOrder } from '@/lib/purchase-data';
 
 export default function BoletosPage() {
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [orders, setOrders] = useState<TicketOrder[] | null>(null);
+  const [titles, setTitles] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState('Cargando tus entradas…');
+  const [retry, setRetry] = useState(0);
+  const [failed, setFailed] = useState(false);
+
   useEffect(() => {
-    try {
-      const saved: unknown = JSON.parse(localStorage.getItem('otzo_boletos') ?? '[]');
-      setOrders(Array.isArray(saved) ? saved : []);
-    } catch {
-      setOrders([]);
-    }
-  }, []);
-  return <TicketFrame><div className="mb-6"><span className="ticket-eyebrow">Tu cuenta</span><h1 className="ticket-title">Mis entradas</h1><p className="ticket-subtitle">Consulta tus reservas y detalles de acceso.</p></div>
-    {!orders.length && <div className="ticket-card p-5">
-      <p className="ticket-subtitle">Aún no tienes entradas guardadas en este navegador.</p>
+    const ctrl = new AbortController();
+    fetch('/api/purchase', { cache: 'no-store', signal: ctrl.signal }).then(async response => {
+      if (response.status === 401) { setMessage('Inicia sesión para ver tus entradas.'); return; }
+      if (!response.ok) throw new Error();
+      setOrders(await response.json());
+      setFailed(false);
+    }).catch(() => {
+      if (!ctrl.signal.aborted) { setFailed(true); setMessage('Por ahora no podemos consultar tus entradas.'); }
+    });
+    void getEvents().then(events => {
+      if (!ctrl.signal.aborted) setTitles(Object.fromEntries(events.map(event => [event.id, event.title])));
+    }).catch(() => {});
+    return () => ctrl.abort();
+  }, [retry]);
+
+  return <TicketFrame>
+    <h1 className="ticket-title mb-5">Mis entradas</h1>
+    {orders === null ? <div className="ticket-card p-5">
+      <p className="ticket-subtitle" role="status">{message}</p>
+      {failed && <button type="button" className="ticket-button secondary mt-3" onClick={() => setRetry(value => value + 1)}>Volver a consultar</button>}
+    </div> : !orders.length ? <div className="ticket-card p-5">
+      <p className="ticket-subtitle">Aún no tienes entradas.</p>
       <Link className="ticket-button mt-4" href="/inicio">Explorar eventos</Link>
-    </div>}
-    <div className="grid gap-4">{orders.map((order) => <article className="ticket-card overflow-hidden" key={order.id}>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><div className="flex items-center gap-2 text-sm font-extrabold"><Ticket size={17} className="text-[#75439a]" />{order.title}</div><span className="ticket-status"><CheckCircle2 size={12} className="mr-1" />{order.status === 'Compra confirmada' ? order.status : 'Reserva de demostración'}</span></div>
-      <div className="grid gap-5 p-5 sm:grid-cols-[1fr_auto] sm:items-center"><div><p className="text-sm font-bold">{order.artist}</p><div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500"><span className="inline-flex items-center gap-1.5"><CalendarDays size={14} />{order.date}</span><span className="inline-flex items-center gap-1.5"><MapPin size={14} />{order.venue}</span></div><p className="mt-3 text-xs text-slate-500">{order.zone} · {order.quantity} boleto{order.quantity > 1 ? 's' : ''}</p></div><div className="text-right"><span className="text-[10px] text-slate-400">Folio {order.id}</span><p className="mt-1 text-lg font-extrabold">{money(order.total)} MXN</p><Link href="/inicio" className="mt-2 inline-block text-xs font-bold text-[#75439a]">Ver evento →</Link></div></div>
-    </article>)}</div>
+    </div> : <div className="grid gap-4">{orders.map(order => <article className="ticket-card p-5" key={order.code}>
+      <h2 className="text-lg font-extrabold">{titles[order.eventId] ?? 'Entrada de concierto'}</h2>
+      <p className="text-sm text-slate-500">{order.seats.map(seat => `${seat.zone} · ${seat.label}`).join(', ')}</p>
+      <p className="mt-2 break-all text-xs text-slate-500">Folio {order.code}</p>
+      <p className="mt-3 font-bold">{money(order.total)} MXN</p>
+      <p className="mt-2 text-sm">{order.ticketsReady ? 'Compra de prueba confirmada' : 'Tu boleto digital se está sincronizando.'}</p>
+      {!order.ticketsReady && <Link className="ticket-button secondary mt-3" href={`/checkout?orden=${encodeURIComponent(order.code)}`}>Ver estado</Link>}
+    </article>)}</div>}
   </TicketFrame>;
 }

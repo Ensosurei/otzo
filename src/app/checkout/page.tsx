@@ -1,92 +1,138 @@
 'use client';
 
-import { type FormEvent, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
-import { getEvent, money, readSeats, type EventSeat, type TicketEvent } from '@/lib/ticket-data';
+import { useToast } from '@/components/ticketotzo/Toasts';
+import { getEvent, money, invalidateCatalog } from '@/lib/ticket-data';
+import type { TicketOrder } from '@/lib/purchase-data';
 
 export default function CheckoutPage() {
-  const [event, setEvent] = useState<TicketEvent | null>(null);
-  const [zone, setZone] = useState('');
-  const [seats, setSeats] = useState<EventSeat[]>([]);
+  const notify = useToast();
+  const [order, setOrder] = useState<TicketOrder | null>(null);
+  const [title, setTitle] = useState('');
+  const [code, setCode] = useState('');
+  const [method, setMethod] = useState<'approve' | 'decline'>('approve');
   const [message, setMessage] = useState('Consultando selección…');
-  const [finished, setFinished] = useState(false);
-  const [seconds, setSeconds] = useState(300);
+  const [seconds, setSeconds] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
 
-  useEffect(() => {
-    const query = new URLSearchParams(window.location.search);
-    const id = query.get('evento') ?? '';
-    const zoneName = query.get('zona') ?? '';
-    const ids = [...new Set((query.get('asientos') ?? '').split(',').filter(Boolean))];
-    if (!id || !zoneName || !ids.length || ids.length > 4) {
-      setMessage('Selecciona tus asientos para continuar.');
-      return;
-    }
-    const controller = new AbortController();
-    let timer: number | undefined;
-    Promise.all([getEvent(id), readSeats(id, zoneName, controller.signal)]).then(([match, inventory]) => {
-      if (controller.signal.aborted) return;
-      const selected = inventory.filter(seat => seat.available && ids.includes(seat.id));
-      if (match?.id !== id || selected.length !== ids.length) {
-        setMessage('Algunos asientos ya no están disponibles. Elige otros.');
+  const refresh = useCallback(async (id: string, signal?: AbortSignal) => {
+    try {
+      const response = await fetch(`/api/purchase?orden=${encodeURIComponent(id)}`, { cache: 'no-store', signal });
+      if (!response.ok) {
+        setUnavailable(response.status === 503);
+        const result = await response.json();
+        setMessage(result.error || 'No pudimos consultar tu orden.');
         return;
       }
-      setEvent(match);
-      setZone(zoneName);
-      setSeats(selected);
+      setOrder(await response.json());
+      setUnavailable(false);
       setMessage('');
-      const expiresAt = Date.now() + 300_000;
-      timer = window.setInterval(() => setSeconds(Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000))), 1000);
-    }).catch(() => {
-      if (!controller.signal.aborted) setMessage('No pudimos verificar tu selección. Inténtalo de nuevo.');
-    });
-    return () => { controller.abort(); window.clearInterval(timer); };
+    } catch {
+      if (signal?.aborted) return;
+      setUnavailable(true);
+      setMessage('No pudimos consultar tu orden. Intenta de nuevo.');
+    }
   }, []);
 
-  const total = seats.reduce((sum, seat) => sum + seat.amount, 0);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('orden') ?? '';
+    setCode(id);
+    if (!id) { setMessage('Selecciona tus asientos para continuar.'); return; }
+    const controller = new AbortController();
+    void refresh(id, controller.signal);
+    return () => controller.abort();
+  }, [refresh]);
 
-  function submit(form: FormEvent<HTMLFormElement>) {
+  const eventId = order?.eventId;
+  useEffect(() => {
+    if (eventId) void getEvent(eventId).then(event => setTitle(event?.title ?? '')).catch(() => {});
+  }, [eventId]);
+
+  const expiresAt = order?.expiresAt;
+  useEffect(() => {
+    if (!expiresAt) return;
+    const update = () => setSeconds(Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000)));
+    update();
+    const timer = window.setInterval(update, 500);
+    return () => window.clearInterval(timer);
+  }, [expiresAt]);
+
+  const pendingTicket = order?.status === 'PAID' && !order.ticketsReady;
+  useEffect(() => {
+    if (!code || !pendingTicket) return;
+    const timer = window.setInterval(() => void refresh(code), 15_000);
+    return () => window.clearInterval(timer);
+  }, [code, pendingTicket, refresh]);
+
+  async function submit(form: FormEvent<HTMLFormElement>) {
     form.preventDefault();
-    if (!event || seconds === 0) return;
-    const saved = JSON.parse(localStorage.getItem('otzo_boletos') || '[]');
-    saved.unshift({
-      id: `OT-${crypto.randomUUID().slice(0, 8)}`, eventId: event.id, title: event.title,
-      artist: event.artist, date: event.date, venue: event.venue, zone, quantity: seats.length,
-      seats: seats.map(seat => seat.label), total, status: 'Simulación',
-    });
-    localStorage.setItem('otzo_boletos', JSON.stringify(saved));
-    setFinished(true);
+    if (!order || seconds === 0 || busy || unavailable) return;
+    setBusy(true);
+    try {
+      const response = await fetch('/api/purchase', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: method, code }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      setOrder(result);
+      if (result.status === 'PAID') {
+        invalidateCatalog();
+        notify('success', 'Compra de prueba confirmada.');
+      } else if (result.status === 'PAYMENT_RETRY') {
+        setMethod('approve');
+        notify('error', 'El pago fue rechazado. Tu selección sigue apartada.');
+      }
+    } catch {
+      setUnavailable(true);
+      setMessage('No pudimos confirmar la compra de prueba. No se aplicó ningún cargo.');
+      notify('error', 'No pudimos confirmar la operación. Vuelve a consultar tu orden.');
+    } finally {
+      setBusy(false);
+    }
   }
 
-  if (finished) return <TicketFrame>
+  if (order?.status === 'PAID') return <TicketFrame>
     <section className="ticket-card mx-auto max-w-xl p-6">
-      <h1 className="ticket-title">Compra de prueba registrada</h1>
-      <p className="ticket-subtitle mt-2">El comprobante de simulación se guardó en este navegador.</p>
+      <h1 className="ticket-title">Compra de prueba confirmada</h1>
+      <p className="ticket-subtitle my-3 break-all">Folio {order.code}</p>
+      {pendingTicket && <p role="status">Tu boleto digital se está sincronizando. Conserva tu folio.</p>}
       <Link href="/boletos" className="ticket-button mt-5">Ver mis entradas</Link>
     </section>
   </TicketFrame>;
 
-  if (!event) return <TicketFrame>
+  if (!order) return <TicketFrame>
     <p role="status" className="mt-8 text-slate-600">{message}</p>
-    <Link href="/inicio" className="mt-4 inline-block text-sm font-semibold text-[#75439a]">Volver al catálogo</Link>
+    {unavailable && code && <button className="ticket-button secondary mt-3" onClick={() => void refresh(code)}>Volver a consultar</button>}
+    <Link href="/inicio" className="mt-4 block text-sm font-semibold text-[#75439a]">Volver al catálogo</Link>
   </TicketFrame>;
 
   const time = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+  const valid = order.status === 'RESERVED' || order.status === 'PAYMENT_RETRY';
   return <TicketFrame>
     <h1 className="ticket-title">Resumen de compra</h1>
-    <p className="ticket-subtitle mb-6">Simulación de Ticket OTZO</p>
-    <form onSubmit={submit} className="ticket-card max-w-xl p-6">
-      <h2 className="text-lg font-extrabold">{event.title}</h2>
-      <p className="mt-1 text-sm text-slate-600">{event.venue} · {zone}</p>
+    <form onSubmit={submit} className="ticket-card mt-6 max-w-xl p-6">
+      <h2 className="text-lg font-extrabold">{title || 'Tu selección'}</h2>
       <dl className="mt-5 space-y-2 border-y border-slate-100 py-4">
-        {seats.map(seat => <div key={seat.id} className="flex justify-between text-sm">
-          <dt>Asiento {seat.label}</dt><dd>{money(seat.amount)} MXN</dd>
+        {order.seats.map(seat => <div key={seat.id} className="flex justify-between text-sm">
+          <dt>{seat.zone} · {seat.label}</dt><dd>{money(seat.amount)} MXN</dd>
         </div>)}
       </dl>
-      <p className="mt-4 flex justify-between font-extrabold"><span>Total</span><span>{money(total)} MXN</span></p>
-      <p className="mt-4 text-sm text-[#533073]">{seconds ? `Tiempo de la simulación · ${time}` : 'La simulación expiró.'}</p>
-      <button className="ticket-button mt-5" type="submit" disabled={seconds === 0}>Confirmar compra de prueba</button>
-      <p className="mt-3 text-xs text-slate-500">Esta prueba no genera cargos ni apartados reales.</p>
+      <p className="mt-4 flex justify-between font-extrabold"><span>Total</span><span>{money(order.total)} MXN</span></p>
+      <p className="mt-4 text-sm text-[#533073]">{valid && seconds ? `Tu apartado vence en ${time}` : 'El apartado ha vencido.'}</p>
+      {order.status === 'PAYMENT_RETRY' && <p className="mt-2 text-sm">Tu selección sigue apartada. Puedes elegir otro método de prueba.</p>}
+      {message && <p className="mt-2 text-sm" role="status">{message}</p>}
+      {valid && seconds > 0 && <label className="mt-4 block">
+        <span className="ticket-label">Método de pago de prueba</span>
+        <select className="ticket-select" value={method} disabled={busy || unavailable} onChange={event => setMethod(event.target.value as 'approve' | 'decline')}>
+          <option value="approve">Tarjeta de prueba aprobada</option><option value="decline">Tarjeta de prueba rechazada</option>
+        </select>
+      </label>}
+      <button className="ticket-button mt-5" type="submit" disabled={!valid || busy || unavailable || seconds === 0}>{busy ? 'Confirmando…' : 'Confirmar compra de prueba'}</button>
+      {unavailable && <button type="button" className="ticket-button secondary mt-3 sm:ml-3" onClick={() => void refresh(code)}>Volver a consultar</button>}
+      <p className="mt-3 text-xs text-slate-500">La compra de prueba no genera cargos.</p>
     </form>
   </TicketFrame>;
 }

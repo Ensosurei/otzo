@@ -29,7 +29,9 @@ export default function LoginPage() {
       if (!response.ok) throw new Error(result.error || 'No pudimos iniciar sesión.');
       const account: LoginUser = result;
       localStorage.setItem('usuario_otzo', JSON.stringify(account));
-      router.push(account.rol === 'Administrador' || account.rol === 'Auditor' ? '/admin/monitoreo' : '/inicio');
+      const next = new URLSearchParams(window.location.search).get('continuar');
+      const safeDestination = next?.startsWith('/asientos?') ? next : null;
+      router.push(account.rol === 'Administrador' || account.rol === 'Auditor' ? '/admin/monitoreo' : safeDestination ?? '/inicio');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No pudimos conectar con el servicio. Intenta de nuevo.');
     } finally {

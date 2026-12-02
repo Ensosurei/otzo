@@ -5,6 +5,7 @@ import { getMongoClient, getMongoDb } from '@/lib/mongodb';
 import { getTicketSql } from '@/lib/ticket-sql';
 import type { AdminEvent } from '@/lib/admin-event';
 import { CoverError, resolveCover } from '@/lib/resolve-cover';
+import { seatAvailable } from '@/lib/seat-availability';
 
 interface EventDoc {
   _id: string;
@@ -44,7 +45,7 @@ export async function GET() {
       db.collection<EventDoc>('events').find({}).sort({ startsAt: 1 }).toArray(),
       db.collection<VenueDoc>('venues').find({}).toArray(),
       getTicketSql().query<RowDataPacket[]>(
-        `SELECT event_id, zone_name, COALESCE(MIN(CASE WHEN status = 'AVAILABLE' THEN price_amount END), MIN(price_amount)) AS price, SUM(status = 'AVAILABLE') AS available,
+        `SELECT event_id, zone_name, COALESCE(MIN(CASE WHEN ${seatAvailable} THEN price_amount END), MIN(price_amount)) AS price, SUM(${seatAvailable}) AS available,
           COUNT(*) AS capacity FROM ticket_seats GROUP BY event_id, zone_name`,
       ).then(([rows]) => rows).catch(() => null),
     ]);
@@ -99,7 +100,7 @@ export async function POST(request: Request) {
       if (!validId.test(id) || !zone || typeof amount !== 'number' || !Number.isFinite(amount)
         || amount < 0 || amount > 99999999.99) return invalid();
       const [result] = await getTicketSql().execute<ResultSetHeader>(
-        "UPDATE ticket_seats SET price_amount = ? WHERE event_id = ? AND zone_name = ? AND status = 'AVAILABLE'",
+        `UPDATE ticket_seats SET price_amount = ? WHERE event_id = ? AND zone_name = ? AND ${seatAvailable}`,
         [amount, id, zone],
       );
       return result.affectedRows ? Response.json({ id }) : Response.json({ error: 'No hay asientos disponibles en esta zona.' }, { status: 409 });

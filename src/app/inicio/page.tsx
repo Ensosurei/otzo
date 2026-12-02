@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CalendarDays, MapPin, Search, Ticket } from 'lucide-react';
 import { TicketFrame } from '@/components/ticketotzo/TicketHeader';
-import { getEvents, money, TicketEvent } from '@/lib/ticket-data';
+import { getEvents, money, preferredZone, TicketEvent } from '@/lib/ticket-data';
 
 const categories = ['Todos', 'Música', 'Teatro', 'Cultura'] as const;
 
@@ -73,7 +73,7 @@ export default function InicioPage() {
             const bookable = event.prices.filter(price => (price.available ?? 0) > 0);
             const startingAt = bookable.length ? Math.min(...bookable.map(price => price.amount)) : null;
             return <article className="ticket-card flex flex-col overflow-hidden" key={event.id}>
-              <img className="aspect-[16/9] w-full object-cover" src={event.image} alt="" />
+              {!event.catalogLimited && <img className="aspect-[16/9] w-full object-cover" src={event.image} alt="" />}
               <div className="flex flex-1 flex-col p-5">
                 <span className="ticket-eyebrow">{event.isDemo ? 'Concierto demo' : event.category}</span>
                 <h3 className="mt-1 text-lg font-extrabold">{event.title}</h3>
@@ -83,8 +83,10 @@ export default function InicioPage() {
                   <span className="flex items-center gap-2"><CalendarDays size={14} />{event.date}</span>
                 </div>
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                  <span className="text-xs font-semibold">{startingAt === null ? 'Sin disponibilidad' : `Desde ${money(startingAt)} MXN`}</span>
-                  <Link className="ticket-button" href={`/eventos/${event.id}`}>Ver evento <Ticket size={15} /></Link>
+                  <span className="text-xs font-semibold">{event.inventoryUnavailable ? 'Disponibilidad por confirmar' : startingAt === null ? 'Sin disponibilidad' : `Desde ${money(startingAt)} MXN`}</span>
+                  {event.catalogLimited && !event.inventoryUnavailable && startingAt !== null
+                    ? <Link className="ticket-button" href={`/asientos?${new URLSearchParams({ evento: event.id, zona: preferredZone(event.prices) })}`}>Elegir asientos <Ticket size={15} /></Link>
+                    : <Link className="ticket-button" href={`/eventos/${event.id}`}>Ver evento <Ticket size={15} /></Link>}
                 </div>
               </div>
             </article>;

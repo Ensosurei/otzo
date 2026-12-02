@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { BSON } from 'mongodb';
+import { zipSync } from 'fflate';
 import { gzipSync } from 'node:zlib';
 import type { RowDataPacket } from 'mysql2/promise';
 import { getMongoDb } from '@/lib/mongodb';
@@ -12,6 +13,7 @@ const maxRows = 10_000;
 const maxBytes = 4 * 1024 * 1024;
 
 export class BackupLimitError extends Error {}
+export class BackupUnavailableError extends Error {}
 
 function sqlValue(value: unknown): string {
   if (value === null) return 'NULL';
@@ -71,14 +73,31 @@ async function catalogDump() {
     }
     records[name] = rows;
   }
-  return Buffer.from(BSON.EJSON.stringify({ exportedAt: new Date(), collections: records }, { relaxed: false }));
+  const json = BSON.EJSON.stringify({ exportedAt: new Date(), collections: records }, (key, value) => {
+    if (key !== '$date' || typeof value?.$numberLong !== 'string') return value;
+    const stamp = Number(value.$numberLong);
+    if (!Number.isSafeInteger(stamp) || stamp < 0 || stamp >= 253402300800000) return value;
+    return new Date(stamp).toISOString();
+  }, 2, { relaxed: false });
+  return Buffer.from(json + '\n');
 }
 
-export type BackupSource = 'inventory' | 'catalog';
+export type BackupSource = 'inventory' | 'catalog' | 'complete';
 
 export async function createArchive(source: BackupSource) {
-  const raw = await (source === 'inventory' ? inventoryDump() : catalogDump());
-  const archive = gzipSync(raw);
+  let archive: Buffer;
+  if (source === 'complete') {
+    const [inventory, catalog] = await Promise.allSettled([inventoryDump(), catalogDump()]);
+    if (inventory.status === 'rejected' || catalog.status === 'rejected') {
+      if (inventory.status === 'rejected' && inventory.reason instanceof BackupLimitError
+        || catalog.status === 'rejected' && catalog.reason instanceof BackupLimitError) throw new BackupLimitError();
+      throw new BackupUnavailableError();
+    }
+    archive = Buffer.from(zipSync({ 'inventario.sql': inventory.value, 'catalogo.json': catalog.value }, { level: 4 }));
+  } else {
+    const raw = await (source === 'inventory' ? inventoryDump() : catalogDump());
+    archive = gzipSync(raw);
+  }
   if (archive.length > maxBytes) throw new BackupLimitError();
   return archive;
 }

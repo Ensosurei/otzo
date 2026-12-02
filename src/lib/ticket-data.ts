@@ -46,6 +46,8 @@ export interface TicketEvent {
   prices: ZonePrice[];
   available: number;
   isDemo?: boolean;
+  inventoryUnavailable?: boolean;
+  catalogLimited?: boolean;
 }
 
 export const fallbackEventImage = 'https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&w=1200&q=85';
@@ -56,19 +58,19 @@ export function invalidateCatalog() {
   catalogSnapshot = undefined;
 }
 
-export async function getEvents(): Promise<TicketEvent[]> {
-  if (catalogSnapshot && catalogSnapshot.expiresAt > Date.now()) return catalogSnapshot.events;
+export async function getEvents(refresh = false): Promise<TicketEvent[]> {
+  if (!refresh && catalogSnapshot && catalogSnapshot.expiresAt > Date.now()) return catalogSnapshot.events;
   try {
     const response = await fetch('/api/events', { cache: 'no-store' });
     if (response.ok) {
       const events = await response.json() as TicketEvent[];
-      catalogSnapshot = { events, expiresAt: Date.now() + 60_000 };
+      catalogSnapshot = { events, expiresAt: Date.now() + (events.some(item => item.inventoryUnavailable || item.catalogLimited) ? 5000 : 60_000) };
       return events;
     }
   } catch {
     // Keep the last successful catalog available during a temporary interruption.
   }
-  if (catalogSnapshot) return catalogSnapshot.events;
+  if (catalogSnapshot) return catalogSnapshot.events.map(event => ({ ...event, inventoryUnavailable: true, catalogLimited: true }));
   throw new Error('No pudimos cargar los eventos.');
 }
 

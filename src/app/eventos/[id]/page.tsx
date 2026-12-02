@@ -40,8 +40,8 @@ export default function EventDetailPage() {
     <h1 className="ticket-title mb-5">Detalles del evento</h1>
 
     <article className="ticket-card overflow-hidden">
-      <div className="grid md:grid-cols-[300px_1fr]">
-        <img className="h-full min-h-[220px] w-full object-cover" src={event.image} alt={event.title} />
+      <div className={event.catalogLimited ? '' : 'grid md:grid-cols-[300px_1fr]'}>
+        {!event.catalogLimited && <img className="h-full min-h-[220px] w-full object-cover" src={event.image} alt={event.title} />}
         <div className="p-6 sm:p-8">
           <p className="ticket-eyebrow">{event.category}{event.isDemo ? ' · Concierto demo' : ''}</p>
           <h2 className="mt-2 text-2xl font-extrabold">{event.title}</h2>
@@ -65,9 +65,10 @@ export default function EventDetailPage() {
       <section className="ticket-card p-5 sm:p-6">
         <div className="flex items-center justify-between"><h3 className="font-extrabold">Precios por zona</h3><span className="text-[10px] text-slate-500">MXN por boleto</span></div>
         <ZonePicker prices={event.prices} selected={zone} onSelect={setZone} />
-        <button className="ticket-button mt-4 w-full" disabled={!selected || (selected.available ?? 0) < 1} onClick={() => {
-          if (selected) router.push(`/fila?${new URLSearchParams({ evento: event.id, zona: selected.zone })}`);
-        }}>Entrar a la fila <Ticket size={15} /></button>
+        {event.inventoryUnavailable && <p className="mt-3 text-sm" role="status">No podemos consultar los asientos ahora. Intenta de nuevo en unos minutos.</p>}
+        <button className="ticket-button mt-4 w-full" disabled={event.inventoryUnavailable || !selected || (selected.available ?? 0) < 1} onClick={() => {
+          if (selected) router.push(`/${event.catalogLimited ? 'asientos' : 'fila'}?${new URLSearchParams({ evento: event.id, zona: selected.zone })}`);
+        }}>{event.catalogLimited ? 'Elegir asientos' : 'Entrar a la fila'} <Ticket size={15} /></button>
       </section>
     </div>
   </TicketFrame>;

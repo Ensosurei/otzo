@@ -5,10 +5,10 @@ export class CoverError extends Error {}
 
 export async function resolveCover(value: string) {
   const link = parseCoverLink(value);
-  if (!link) throw new CoverError('Pega una URL HTTPS directa de imagen o un enlace de álbum de Deezer.');
+  if (!link) throw new CoverError('El enlace de la imagen no es válido.');
   if (link.kind === 'image') return link.url;
 
-  const unavailable = () => new CoverError('No pudimos obtener la portada del álbum. Prueba con la URL directa de la imagen.');
+  const unavailable = () => new CoverError('No pudimos cargar la portada. Prueba con otro enlace.');
   try {
     const response = await fetch(`https://api.deezer.com/album/${link.albumId}`, {
       redirect: 'error', signal: AbortSignal.timeout(6000), next: { revalidate: 3600 },

@@ -19,7 +19,7 @@ const statusLabels = {
 const date = (timestamp: string) => new Date(Number(timestamp) * 1000).toLocaleString('es-MX');
 
 export default function TicketAdminPage({ section }: { section: 'monitor' | 'orders' }) {
-  const { rol, cargado } = usePermisos();
+  const { rol, cargado, servicioNoDisponible } = usePermisos();
   const allowed = rol === 'Administrador' || rol === 'Auditor';
   const [data, setData] = useState<Operations | null>(null);
   const [titles, setTitles] = useState<Map<string, string>>(new Map());
@@ -57,7 +57,9 @@ export default function TicketAdminPage({ section }: { section: 'monitor' | 'ord
       <h1 className="ticket-title">{title}</h1>
       {allowed && <button type="button" className="ticket-button secondary" onClick={() => void refresh()} disabled={loading}><RefreshCw size={15} /> Actualizar</button>}
     </div>
-    {!cargado ? <p className="ticket-subtitle">Verificando acceso…</p> : !allowed ? (
+    {!cargado ? <p className="ticket-subtitle">Verificando acceso…</p> : servicioNoDisponible ? (
+      <p className="ticket-subtitle" role="status">No pudimos verificar el acceso. Intenta de nuevo en unos minutos.</p>
+    ) : !allowed ? (
       <p className="ticket-subtitle">Necesitas iniciar sesión con una cuenta autorizada.</p>
     ) : <>
       {error && <p className="ticket-subtitle mb-4" role="status">No pudimos actualizar los datos.</p>}

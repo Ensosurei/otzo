@@ -5,6 +5,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import { LogOut, Ticket, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { endSession } from '@/lib/auth-client';
+import { ThemeToggle } from '@/components/ticketotzo/ThemeToggle';
+import { useToast } from '@/components/ticketotzo/Toasts';
 
 export function TicketLogo() {
   return (
@@ -18,13 +20,14 @@ export function TicketLogo() {
 export function TicketHeader({ admin = false }: { admin?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
+  const notify = useToast();
 
   async function logout() {
     try {
       await endSession();
       router.push('/');
     } catch {
-      window.alert('No pudimos cerrar la sesión. Intenta de nuevo.');
+      notify('error', 'No pudimos cerrar la sesión. Intenta de nuevo.');
     }
   }
 
@@ -47,7 +50,10 @@ export function TicketHeader({ admin = false }: { admin?: boolean }) {
           </>
         )}
       </nav>
-      <button className="icon-button" onClick={logout} aria-label="Cerrar sesión" title="Cerrar sesión"><LogOut size={18} /></button>
+      <div className="flex shrink-0 items-center gap-2">
+        <ThemeToggle />
+        <button className="icon-button" onClick={logout} aria-label="Cerrar sesión" title="Cerrar sesión"><LogOut size={18} /></button>
+      </div>
     </header>
   );
 }

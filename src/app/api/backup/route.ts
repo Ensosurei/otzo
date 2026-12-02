@@ -3,7 +3,7 @@ import type { RowDataPacket } from 'mysql2/promise';
 import { getSessionAccount } from '@/lib/auth-session';
 import { getMongoDb } from '@/lib/mongodb';
 import { getTicketSql } from '@/lib/ticket-sql';
-import { BackupLimitError, createArchive } from '@/lib/ticket-backup';
+import { BackupLimitError, BackupUnavailableError, createArchive } from '@/lib/ticket-backup';
 
 const noStore = { 'Cache-Control': 'no-store' };
 
@@ -13,7 +13,7 @@ function unavailable() {
 
 function download(name: string, content: Buffer) {
   return new Response(new Uint8Array(content), {
-    headers: { ...noStore, 'Content-Type': 'application/gzip', 'Content-Disposition': `attachment; filename="${name}"` },
+    headers: { ...noStore, 'Content-Type': name.endsWith('.zip') ? 'application/zip' : 'application/gzip', 'Content-Disposition': `attachment; filename="${name}"` },
   });
 }
 
@@ -57,13 +57,14 @@ export async function POST(request: Request) {
     if (denied || !account) return denied!;
     const payload = await request.json().catch(() => null);
     const source: unknown = payload?.source;
-    if (source !== 'inventory' && source !== 'catalog') {
+    if (source !== 'inventory' && source !== 'catalog' && source !== 'complete') {
       return Response.json({ error: 'Selecciona un tipo de respaldo.' }, { status: 400 });
     }
     const content = await createArchive(source);
     const id = randomUUID();
     const date = new Date().toISOString().replaceAll(':', '-').replace(/\.\d{3}Z$/, 'Z');
-    const fileName = source === 'inventory' ? `otzo-inventario-${date}.sql.gz` : `otzo-catalogo-${date}.json.gz`;
+    const fileName = source === 'inventory' ? `otzo-inventario-${date}.sql.gz`
+      : source === 'catalog' ? `otzo-catalogo-${date}.json.gz` : `otzo-completo-${date}.zip`;
     await getTicketSql().execute(
       'INSERT INTO ticket_backups (id, source, file_name, content, size_bytes, created_by) VALUES (?, ?, ?, ?, ?, ?)',
       [id, source, fileName, content, content.length, account.id],
@@ -72,6 +73,9 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof BackupLimitError) {
       return Response.json({ error: 'El respaldo supera el límite de este centro de descargas.' }, { status: 413 });
+    }
+    if (error instanceof BackupUnavailableError) {
+      return Response.json({ error: 'Para generar el respaldo completo, ambos servicios deben estar disponibles.' }, { status: 503 });
     }
     return unavailable();
   }
